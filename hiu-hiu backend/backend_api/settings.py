@@ -49,7 +49,7 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'whitenoise.runserver_nostatic', # เพิ่ม whitenoise สำหรับจัดการไฟล์ static ใน production
     'django.contrib.staticfiles',
-    'shops',
+    'dorm',
     'rest_framework',
     'corsheaders',
 ]
@@ -125,7 +125,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'UTC'
+TIME_ZONE = 'Asia/Bangkok'
 
 USE_I18N = True
 
@@ -152,14 +152,16 @@ MAILERS = {
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_ALL_ORIGINS = True
 
-# ตั้งค่า Cookie ให้ข้ามโดเมนได้ (จำเป็นสำหรับ Vercel -> Render)
-SESSION_COOKIE_SAMESITE = 'None'
-SESSION_COOKIE_SECURE = True
-CSRF_COOKIE_SAMESITE = 'None'
-CSRF_COOKIE_SECURE = True
+# ตั้งค่า Cookie (บน Render/Production ใช้ None+Secure เพื่อให้ Vercel คุยข้ามโดเมนกับ Render ได้, บนเครื่อง Local ใช้ Lax)
+IS_PRODUCTION = bool(os.environ.get('RENDER')) or not DEBUG
+SESSION_COOKIE_SAMESITE = 'None' if IS_PRODUCTION else 'Lax'
+SESSION_COOKIE_SECURE = IS_PRODUCTION
+CSRF_COOKIE_SAMESITE = 'None' if IS_PRODUCTION else 'Lax'
+CSRF_COOKIE_SECURE = IS_PRODUCTION
 
 CSRF_TRUSTED_ORIGINS = [
     'https://project-hiu-hiu.vercel.app',
+    'https://*.vercel.app',
     'http://127.0.0.1:3000',
     'http://localhost:3000',
 ]

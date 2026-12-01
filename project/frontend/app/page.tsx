@@ -1,196 +1,295 @@
 'use client'
-import { useState } from 'react'
 
+import Link from 'next/link'
+import { useEffect, useState } from 'react'
+import {
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  KeyRound,
+  MapPin,
+  Phone,
+  Plus,
+  Wrench,
+} from 'lucide-react'
 import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
-import { Hero } from '@/components/home/hero'
-import { Categories } from '@/components/home/categories'
-import { TrendingShops } from '@/components/home/trending-shops'
-import { ScamAnalyzer } from '@/components/home/scam-analyzer'
-import { EmergencyHelp } from '@/components/home/emergency-help'
-import { BACKEND_URL } from '@/lib/api'
+import { api } from '@/lib/api'
+import { useMe } from '@/lib/use-me'
+import { cardCls, inputCls, outlineBtnCls, primaryBtnCls } from '@/lib/dorm'
 
-type RiskResult = {
-  status: 'safe' | 'pending' | 'scam' | 'warning' | 'neutral'
-  message: string
-  source: string
-  bad_records_found: number
-  findings?: { title: string; url: string; snippet: string }[]
-  disclaimer?: string
-  matched_shops?: string
-  record_sources?: string
+type PublicDorm = {
+  id: number
+  name: string
+  address: string
+  phone: string
+  description: string
+  total_tickets: number
+  done_tickets: number
 }
 
-const sourceLabels: Record<string, string> = {
-  whitelist: 'ฐานข้อมูลเคสเตือนภัยในระบบ',
-  registry: 'ทะเบียนข้อมูลที่ผู้ดูแลระบบตรวจสอบ',
-  google: 'Google Search',
-  brave: 'Brave Search',
-  serper: 'Google Search',
+type PublicOverview = {
+  dorm_count: number
+  ticket_count: number
+  done_count: number
+  dorms: PublicDorm[]
 }
 
 export default function HomePage() {
-  const [query, setQuery] = useState('')
-  const [result, setResult] = useState<RiskResult | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
-  const findings = result?.findings ?? []
+  const { me } = useMe()
+  const [overview, setOverview] = useState<PublicOverview | null>(null)
+  const [codeInput, setCodeInput] = useState('')
+  const [checking, setChecking] = useState(false)
+  const [foundDorm, setFoundDorm] = useState<{ name: string; join_code: string } | null>(null)
+  const [codeError, setCodeError] = useState('')
 
-  const handleSearch = async () => {
-    if (!query.trim()) return
-    setLoading(true)
-    setResult(null)
-    setError('')
-    
+  useEffect(() => {
+    api<PublicOverview>('/public/overview/')
+      .then(setOverview)
+      .catch(() => {})
+  }, [])
+
+  async function checkJoinCode(e: React.FormEvent) {
+    e.preventDefault()
+    if (!codeInput.trim()) return
+    setChecking(true)
+    setCodeError('')
+    setFoundDorm(null)
     try {
-      const res = await fetch(`${BACKEND_URL}/api/check-risk/`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ query }),
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
-        throw new Error(data.error || 'ไม่สามารถตรวจสอบข้อมูลได้ในขณะนี้')
-      }
-      setResult(data as RiskResult)
-    } catch (requestError) {
-      console.error('เกิดข้อผิดพลาด:', requestError)
-      setError(requestError instanceof Error ? requestError.message : 'ไม่สามารถตรวจสอบข้อมูลได้ในขณะนี้')
+      const res = await api<{ name: string; join_code: string }>(
+        `/public/check-code/?code=${encodeURIComponent(codeInput.trim())}`,
+      )
+      setFoundDorm(res)
+    } catch (err) {
+      setCodeError(err instanceof Error ? err.message : 'ไม่พบรหัสเข้าหอนี้')
     } finally {
-      setLoading(false)
+      setChecking(false)
     }
   }
+
   return (
     <div className="flex min-h-screen flex-col bg-secondary/40">
       <SiteHeader />
-      <main className="mx-auto w-full max-w-6xl flex-1 space-y-8 px-4 py-8">
-        <Hero />
-
-        {/* ----- เริ่มส่วนตรวจสอบประวัติคนโกง ----- */}
-        <div className="bg-card rounded-2xl shadow-sm p-8 mb-10 border border-border relative">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-2">
-            <div className="flex items-center gap-3">
-              <div className="bg-blue-100 p-2 rounded-full">
-                <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-              </div>
-              <h2 className="text-xl font-bold text-foreground">ตรวจสอบประวัติคนโกง & บัญชีต้องสงสัย</h2>
-            </div>
+      <main className="mx-auto w-full max-w-6xl flex-1 space-y-10 px-4 py-8 sm:py-10">
+        {/* ---------- Hero ---------- */}
+        <section className="overflow-hidden rounded-3xl border border-border bg-gradient-to-br from-primary/15 via-card to-card p-7 sm:p-12">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/75 px-3 py-1">
+              <Wrench className="size-3.5 text-primary" /> ระบบแจ้งซ่อมและประกาศออนไลน์สำหรับหอพัก
+            </span>
+            {overview && (
+              <>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/75 px-3 py-1">
+                  <Building2 className="size-3.5 text-primary" /> เปิดใช้งานแล้ว {overview.dorm_count} หอพัก
+                </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/75 px-3 py-1">
+                  <CheckCircle2 className="size-3.5 text-emerald-500" /> ซ่อมสำเร็จ {overview.done_count} รายการ
+                </span>
+              </>
+            )}
           </div>
-          <p className="text-muted-foreground mb-6 ml-0 md:ml-11 text-sm md:text-base mt-2 sm:mt-0">
-            พิมพ์ชื่อ-นามสกุลคนขาย, เลขบัญชีธนาคาร, เบอร์พร้อมเพย์, ชื่อเพจ หรือลิงก์ เพื่อเช็กประวัติการโกงก่อนโอนเงิน
+
+          <h1 className="mt-5 max-w-3xl font-display text-3xl font-bold leading-tight text-foreground sm:text-5xl">
+            แจ้งซ่อมหอพัก <span className="text-primary">ง่าย โปร่งใส</span> ติดตามได้ทุกขั้นตอน
+          </h1>
+          <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+            ส่งเรื่องซ่อมพร้อมรูปถ่ายจากมือถือ ติดตามสถานะการซ่อมและเวลานัดช่างได้ตลอด 24 ชั่วโมง
+            พร้อมรับข่าวประกาศจากหอพักของคุณได้ในที่เดียว
           </p>
 
-          <div className="flex flex-col gap-3 ml-0 md:ml-11 md:flex-row">
-            <div className="relative w-full">
-              <input 
-                type="text" 
-                placeholder="ชื่อร้าน, ลิงก์ร้าน, เลขบัญชี, เบอร์พร้อมเพย์ หรือ ชื่อคนขาย" 
-                value={query} 
-                onChange={(e) => {
-                  const val = e.target.value;
-                  setQuery(val);
-                  if (!val.trim()) {
-                    setResult(null);
-                    setError('');
-                  }
-                }} 
-                onKeyDown={(e) => e.key === 'Enter' && handleSearch()} 
-                className="w-full rounded-xl border border-input bg-background px-4 py-3 pr-10 text-foreground focus:border-transparent focus:outline-none focus:ring-2 focus:ring-primary" 
-              />
-              {query && (
-                <button
-                  type="button"
-                  onClick={() => { setQuery(''); setResult(null); setError(''); }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground focus:outline-none transition-colors"
-                  aria-label="Clear search"
-                >
-                  <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                  </svg>
-                </button>
-              )}
-            </div>
-            <button 
-              onClick={handleSearch}
-              disabled={loading}
-              className="bg-blue-600 text-white px-8 py-3 rounded-xl font-semibold hover:bg-blue-700 transition-all disabled:bg-blue-300 flex items-center justify-center min-w-[150px]"
-            >
-              {loading ? 'กำลังค้นหา...' : 'ตรวจสอบ'}
-            </button>
+          <div className="mt-7 flex flex-wrap gap-3">
+            {me ? (
+              <>
+                <Link href="/dashboard" className={primaryBtnCls}>
+                  ไปที่แดชบอร์ดของฉัน <ArrowRight className="size-4" />
+                </Link>
+                {me.role === 'tenant' && me.dormitory?.status === 'approved' && (
+                  <Link href="/tickets/new" className={outlineBtnCls}>
+                    <Plus className="size-4" /> แจ้งซ่อมใหม่
+                  </Link>
+                )}
+              </>
+            ) : (
+              <>
+                <Link href="/login" className={primaryBtnCls}>
+                  เข้าสู่ระบบ
+                </Link>
+                <Link href="/register" className={outlineBtnCls}>
+                  สมัครสมาชิกใหม่
+                </Link>
+              </>
+            )}
           </div>
+        </section>
 
-          {error && (
-            <div role="alert" className="mt-6 ml-0 rounded-xl border-2 border-yellow-300 bg-yellow-50 p-6 md:ml-11">
-              <div className="flex items-center gap-2 mb-2">
-                <span className="text-yellow-600 text-xl">⚠️</span>
-                <h3 className="text-base font-bold text-yellow-900">ไม่สามารถค้นหาข้อมูลภายนอกได้ในขณะนี้</h3>
-              </div>
-              <p className="text-sm text-yellow-800">ระบบค้นหาภายนอกมีปัญหาชั่วคราว กรุณาลองใหม่อีกครั้งในอีกสักครู่</p>
-              <p className="text-xs text-yellow-700 mt-1">({error})</p>
-            </div>
-          )}
-
-          {/* กล่องแสดงผลลัพธ์ (จะโผล่มาเมื่อกดค้นหา) */}
-          {result && (
-            <div className={`mt-6 ml-0 md:ml-11 p-6 rounded-xl border-2 transition-all ${
-              result.status === 'safe' ? 'border-green-400 bg-green-50' : 
-                result.status === 'scam' ? 'border-red-400 bg-red-50' : 
-                result.status === 'warning' ? 'border-orange-400 bg-orange-50' :
-                result.status === 'neutral' ? 'border-gray-400 bg-gray-50' :
-                'border-yellow-400 bg-yellow-50'
-            }`}>
-              <h3 className="text-lg font-bold mb-3 text-gray-800">ผลการตรวจสอบ: {result.message}</h3>
-              <div className="flex items-center gap-3 mb-2">
-                <span className="font-semibold text-gray-700">สถานะ:</span>
-                <span className={`px-4 py-1.5 rounded-full text-white text-sm font-bold shadow-sm ${
-                  result.status === 'safe' ? 'bg-green-500' : 
-                    result.status === 'scam' ? 'bg-red-500' : 
-                    result.status === 'warning' ? 'bg-orange-500' :
-                    result.status === 'neutral' ? 'bg-gray-500' :
-                    'bg-yellow-500'
-                }`}>
-                  {result.status === 'safe' ? 'ตรวจสอบแล้ว ปลอดภัย' : 
-                   result.status === 'scam' ? 'บัญชีอันตราย' : 
-                   result.status === 'warning' ? 'พบข้อมูลน่าสงสัย' :
-                   result.status === 'neutral' ? 'ไม่พบประวัติ' :
-                   result.status === 'pending' ? 'รอการตรวจสอบ' :
-                   'ไม่ทราบสถานะ'}
+        {/* ---------- 2 กล่องเริ่มต้นใช้งานจริง (ลูกหอ vs เจ้าของหอ) ---------- */}
+        <section className="grid gap-5 md:grid-cols-2">
+          {/* สำหรับลูกหอ: กรอกรหัสเข้าหอได้ทันที */}
+          <div className={`${cardCls} flex flex-col justify-between gap-4`}>
+            <div>
+              <div className="flex items-center gap-3">
+                <span className="grid size-11 place-items-center rounded-xl bg-primary/12 text-primary">
+                  <KeyRound className="size-5" />
                 </span>
+                <div>
+                  <h2 className="text-lg font-bold text-foreground">สำหรับลูกหอ</h2>
+                  <p className="text-xs text-muted-foreground">มีรหัสเข้าหอจากเจ้าของหอแล้ว? กรอกเพื่อเข้าร่วมได้เลย</p>
+                </div>
               </div>
-              <p className="text-gray-600 mt-3">
-                แหล่งข้อมูล: {result.source.split(' + ').map((s: string) => sourceLabels[s] || s).join(' และ ')}
-              </p>
-              {result.record_sources && <p className="mt-2 text-sm text-gray-600">ผู้ตรวจสอบหรือแหล่งอ้างอิง: {result.record_sources}</p>}
-              {/* แสดงผล Google Search ทุกครั้งที่มีข้อมูลการโกงจริงๆ (backend คัดกรองมาให้แล้ว) ไม่ว่าแอดมินจะตั้งสถานะอะไรก็ตาม */}
-              {findings.length > 0 && (
-                <div className="mt-4 border-t border-gray-200 pt-4">
-                  <p className="text-sm font-semibold text-gray-600 mb-3">🔍 ผลการค้นหาจาก Google เพื่อประกอบการตัดสินใจ:</p>
-                  <ul className="space-y-3 text-sm text-gray-700">
-                    {findings.map((finding) => (
-                      <li key={finding.url}>
-                        <a href={finding.url} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 hover:underline">
-                          {finding.title}
-                        </a>
-                        {finding.snippet && (
-                          <p 
-                            className="mt-1 leading-relaxed text-gray-600" 
-                            dangerouslySetInnerHTML={{ __html: finding.snippet }} 
-                          />
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+
+              <form onSubmit={checkJoinCode} className="mt-4 flex flex-col gap-2.5 sm:flex-row">
+                <input
+                  value={codeInput}
+                  onChange={(e) => {
+                    setCodeInput(e.target.value)
+                    setCodeError('')
+                    setFoundDorm(null)
+                  }}
+                  placeholder="กรอกรหัสเข้าหอ เช่น DF-ZAD72K"
+                  className={`${inputCls} font-mono uppercase`}
+                />
+                <button type="submit" disabled={checking} className={`${primaryBtnCls} h-11 shrink-0`}>
+                  {checking ? 'กำลังเช็ก...' : 'ตรวจสอบรหัส'}
+                </button>
+              </form>
+
+              {codeError && <p className="mt-2.5 text-sm text-red-500">{codeError}</p>}
+              {foundDorm && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3.5 text-sm">
+                  <div>
+                    <p className="text-xs text-emerald-500">พบหอพักในระบบแล้ว</p>
+                    <p className="font-bold text-foreground">{foundDorm.name}</p>
+                  </div>
+                  <Link
+                    href={
+                      me?.role === 'tenant'
+                        ? '/dorm'
+                        : `/register?role=tenant&code=${encodeURIComponent(foundDorm.join_code)}`
+                    }
+                    className={primaryBtnCls}
+                  >
+                    {me?.role === 'tenant' ? 'ไปหน้าเข้าร่วมหอ' : 'สมัครเข้าหอนี้เลย'} <ArrowRight className="size-4" />
+                  </Link>
                 </div>
               )}
-              {result.disclaimer && <p className="mt-4 text-xs text-gray-500">{result.disclaimer}</p>}
+            </div>
+
+            <p className="text-xs text-muted-foreground">
+              ยังไม่มีรหัสเข้าหอ?{' '}
+              <Link href="/register?role=tenant" className="font-semibold text-primary hover:underline">
+                สมัครบัญชีลูกหอไว้ก่อนได้
+              </Link>
+            </p>
+          </div>
+
+          {/* สำหรับเจ้าของหอพัก */}
+          <div className={`${cardCls} flex flex-col justify-between gap-4`}>
+            <div>
+              <div className="flex items-center gap-3">
+                <span className="grid size-11 place-items-center rounded-xl bg-primary/12 text-primary">
+                  <Building2 className="size-5" />
+                </span>
+                <div>
+                  <h2 className="text-lg font-bold text-foreground">สำหรับเจ้าของหอพัก</h2>
+                  <p className="text-xs text-muted-foreground">เปิดระบบจัดการงานซ่อมและประกาศสำหรับหอของคุณ</p>
+                </div>
+              </div>
+
+              <ul className="mt-4 space-y-2 text-sm text-muted-foreground">
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="size-4 shrink-0 text-primary" />
+                  รับแจ้งซ่อมพร้อมรูปถ่ายและเลขห้องเป็นระบบ ไม่ตกหล่น
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="size-4 shrink-0 text-primary" />
+                  อัปเดตสถานะซ่อม แจ้งชื่อช่าง และแนบรูปหลังซ่อมเสร็จได้ทันที
+                </li>
+                <li className="flex items-center gap-2">
+                  <CheckCircle2 className="size-4 shrink-0 text-primary" />
+                  โพสต์ประกาศแจ้งข่าวปิดน้ำ-ปิดไฟ ให้ลูกหอเฉพาะหอตัวเองเห็น
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <Link href="/register?role=owner" className={primaryBtnCls}>
+                ลงทะเบียนหอพักของคุณ <ArrowRight className="size-4" />
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* ---------- รายชื่อหอพักที่เปิดใช้งานจริงในฐานข้อมูล ---------- */}
+        <section>
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 className="font-display text-2xl font-bold text-foreground">
+                หอพักที่เปิดใช้งานบน DormFix
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                หอพักที่ผ่านการยืนยันและเปิดรับแจ้งซ่อมออนไลน์อยู่ในขณะนี้
+              </p>
+            </div>
+            {overview && (
+              <span className="text-xs text-muted-foreground">ทั้งหมด {overview.dorm_count} แห่ง</span>
+            )}
+          </div>
+
+          {!overview ? (
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {[1, 2].map((n) => (
+                <div key={n} className={`${cardCls} h-36 animate-pulse`} />
+              ))}
+            </div>
+          ) : overview.dorms.length === 0 ? (
+            <p className="mt-4 rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+              ยังไม่มีหอพักที่เปิดใช้งานในขณะนี้
+            </p>
+          ) : (
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              {overview.dorms.map((d) => {
+                const pct = d.total_tickets ? Math.round((d.done_tickets / d.total_tickets) * 100) : 100
+                return (
+                  <div key={d.id} className={`${cardCls} flex flex-col justify-between gap-4`}>
+                    <div>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3">
+                          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary">
+                            <Building2 className="size-5" />
+                          </span>
+                          <div>
+                            <h3 className="text-base font-bold text-foreground">{d.name}</h3>
+                            {d.address && (
+                              <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                                <MapPin className="size-3.5 shrink-0" /> {d.address}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
+                          เปิดใช้งานแล้ว
+                        </span>
+                      </div>
+
+                      {d.description && (
+                        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{d.description}</p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+                      <span className="flex items-center gap-1.5">
+                        <Phone className="size-3.5" /> {d.phone || 'ติดต่อผ่านเจ้าของหอ'}
+                      </span>
+                      <span>
+                        ซ่อมสำเร็จ <b className="text-foreground">{d.done_tickets}/{d.total_tickets}</b> งาน ({pct}%)
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           )}
-        </div>
-        {/* ----- จบส่วนตรวจสอบประวัติคนโกง ----- */}
-        <ScamAnalyzer />
-        <TrendingShops />
-        <Categories />
-        <EmergencyHelp />
+        </section>
       </main>
       <SiteFooter />
     </div>

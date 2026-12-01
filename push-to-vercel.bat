@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 echo ===================================================
-echo   Uploading Hiu-Hiu Updates to GitHub / Vercel / Render
+echo   Uploading DormFix Updates to GitHub / Vercel / Render
 echo ===================================================
 cd /d "%~dp0"
 git push origin main

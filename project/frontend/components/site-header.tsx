@@ -1,198 +1,188 @@
 'use client'
 
 import Link from 'next/link'
-import Image from 'next/image'
-import { useRouter } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Search, LogIn, LogOut, LayoutGrid, UserPlus, Bell } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { ReportModal } from '@/components/report-modal'
-import { BACKEND_URL } from '@/lib/api'
+import { LogIn, LogOut, Moon, Sun, UserPlus, Wrench, Plus } from 'lucide-react'
+import { api, type Me } from '@/lib/api'
+import { APP_NAME, ROLE_LABEL } from '@/lib/dorm'
 
-type CurrentUser = {
-  username: string
-  email: string
-  is_staff: boolean
-  avatar?: string
+type NavItem = { href: string; label: string }
+
+// เมนูที่เห็นแตกต่างกันตาม role
+function navFor(me: Me | null): NavItem[] {
+  if (!me) return []
+  const items: NavItem[] = [
+    { href: '/dashboard', label: 'แดชบอร์ด' },
+    { href: '/tickets', label: me.role === 'tenant' ? 'ใบแจ้งซ่อมของฉัน' : 'ใบแจ้งซ่อม' },
+    { href: '/announcements', label: 'ประกาศ' },
+  ]
+  if (me.role !== 'admin') items.push({ href: '/dorm', label: 'หอพักของฉัน' })
+  return items
 }
 
-export function SiteHeader({ initialQuery = '' }: { initialQuery?: string }) {
+export function SiteHeader() {
   const router = useRouter()
-  const [query, setQuery] = useState(initialQuery)
-  const [user, setUser] = useState<CurrentUser | null>(null)
-  const [authChecked, setAuthChecked] = useState(false)
-  const [isReportModalOpen, setIsReportModalOpen] = useState(false)
-  const [pendingReportsCount, setPendingReportsCount] = useState(0)
+  const pathname = usePathname()
+  const [me, setMe] = useState<Me | null>(null)
+  const [checked, setChecked] = useState(false)
+  const [dark, setDark] = useState(false)
 
   useEffect(() => {
-    fetch(`${BACKEND_URL}/api/auth/me/`, { credentials: 'include' })
-      .then(async (response) => {
-        if (!response.ok) return
-        const data = await response.json()
-        setUser(data.user)
-      })
-      .catch(() => setUser(null))
-      .finally(() => setAuthChecked(true))
+    const saved = localStorage.getItem('dormfix-theme')
+    const isDark =
+      saved === 'dark' ||
+      (saved !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    document.documentElement.classList.toggle('dark', isDark)
+    document.documentElement.classList.toggle('light', !isDark)
+    setDark(isDark)
   }, [])
 
-  useEffect(() => {
-    function fetchPending() {
-      if (user?.is_staff) {
-        fetch(`${BACKEND_URL}/api/risk-records/`, { credentials: 'include' })
-          .then(async (response) => {
-            if (!response.ok) return
-            const data = await response.json()
-            const pending = data.filter((item: any) => item.status === 'pending').length
-            setPendingReportsCount(pending)
-          })
-          .catch(() => {})
-      }
-    }
-    fetchPending()
-    
-    window.addEventListener('riskRecordsChanged', fetchPending)
-    return () => window.removeEventListener('riskRecordsChanged', fetchPending)
-  }, [user?.is_staff])
+  function toggleTheme() {
+    const next = !dark
+    setDark(next)
+    document.documentElement.classList.toggle('dark', next)
+    document.documentElement.classList.toggle('light', !next)
+    localStorage.setItem('dormfix-theme', next ? 'dark' : 'light')
+  }
 
-  async function handleLogout() {
-    const csrfResponse = await fetch(`${BACKEND_URL}/api/auth/csrf/`, {
-      credentials: 'include',
-    })
-    const { csrfToken } = await csrfResponse.json()
-    await fetch(`${BACKEND_URL}/api/auth/logout/`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'X-CSRFToken': csrfToken },
-    })
-    setUser(null)
+  useEffect(() => {
+    api<{ user: Me }>('/auth/me/')
+      .then((d) => setMe(d.user))
+      .catch(() => setMe(null))
+      .finally(() => setChecked(true))
+  }, [pathname])
+
+  async function logout() {
+    await api('/auth/logout/', { method: 'POST' })
+    setMe(null)
     router.push('/')
     router.refresh()
   }
 
+  const nav = navFor(me)
+  const canReport = me?.role === 'tenant' && me.dormitory?.status === 'approved'
+
   return (
-    <>
     <header className="sticky top-0 z-40 border-b border-border bg-background/85 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
+      <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
         <Link href="/" className="flex shrink-0 items-center gap-2">
-          <Image
-            src="/logo.jpg"
-            alt="โลโก้ HiuHiu"
-            width={36}
-            height={36}
-            className="size-9 rounded-xl object-cover shadow-sm"
-            priority
-          />
+          <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+            <Wrench className="size-5" />
+          </span>
           <span className="font-display text-xl font-bold tracking-tight text-foreground">
-            HiuHiu
+            {APP_NAME}
           </span>
         </Link>
 
-        <div className="relative hidden flex-1 sm:block">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              // ถ้าปุ่มที่กดคือปุ่ม Enter ให้ทำคำสั่งด้านล่าง
-              if (e.key === 'Enter') {
-                e.preventDefault() // เบรกหน้าเว็บไม่ให้รีเฟรช
-                if (!query.trim()) return
-                const params = new URLSearchParams()
-                params.set('q', query.trim())
-                router.push(`/shops?${params.toString()}`)
-              }
-            }}
-            placeholder="ค้นหาเคสกลโกง เช่น บัตรคอนเสิร์ต, หอพัก, งานพาร์ทไทม์..."
-            className="h-10 w-full rounded-full border border-border bg-muted/60 pl-10 pr-4 text-sm outline-none transition focus:border-primary focus:bg-background focus:ring-2 focus:ring-ring/25"
-            aria-label="ค้นหาเคสกลโกง"
-          />
-        </div>
+        <nav className="ml-4 hidden items-center gap-1 md:flex">
+          {nav.map((item) => {
+            const active = pathname === item.href || pathname.startsWith(item.href + '/')
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition ${
+                  active
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+                }`}
+              >
+                {item.label}
+              </Link>
+            )
+          })}
+        </nav>
 
-        <nav className="flex shrink-0 items-center gap-1">
-          {(!authChecked || !user?.is_staff) && (
-            <button 
-              onClick={() => setIsReportModalOpen(true)}
-              className="flex items-center gap-1.5 bg-red-100 hover:bg-red-200 text-red-700 px-3 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-bold transition-colors shadow-sm mr-1 sm:mr-2"
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={toggleTheme}
+            title={dark ? 'เปลี่ยนเป็นโหมดสว่าง' : 'เปลี่ยนเป็นโหมดมืด'}
+            aria-label="สลับโหมดสี"
+            className="grid size-9 place-items-center rounded-full border border-border bg-card text-muted-foreground transition hover:bg-muted hover:text-foreground"
+          >
+            {dark ? <Sun className="size-4 text-amber-400" /> : <Moon className="size-4" />}
+          </button>
+          {canReport && (
+            <Link
+              href="/tickets/new"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-red-500/10 px-3.5 text-sm font-bold text-red-500 transition hover:bg-red-500/20"
             >
-              🚨 <span className="hidden sm:inline">แจ้งเบาะแสคนโกง</span>
-                 <span className="sm:hidden">แจ้งโกง</span>
-            </button>
+              <Plus className="size-4" />
+              <span className="hidden sm:inline">แจ้งซ่อม</span>
+            </Link>
           )}
-          {authChecked && user?.is_staff && (
-            <Button
-              render={<Link href="/admin" />}
-              nativeButton={false}
-              variant="ghost"
-              className="h-9 gap-2 px-3 text-muted-foreground relative mr-1"
-            >
-              <LayoutGrid className="size-4" />
-              <span className="hidden md:inline">จัดการหลังบ้าน</span>
-              {pendingReportsCount > 0 && (
-                <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white shadow-sm border-2 border-background">
-                  {pendingReportsCount}
-                </span>
-              )}
-            </Button>
-          )}
-          {authChecked && user ? (
+
+          {checked && me ? (
             <>
               <Link
                 href="/profile"
-                className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-sm font-medium text-foreground transition hover:bg-muted"
                 title="โปรไฟล์ของฉัน"
+                className="inline-flex h-9 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-sm font-medium transition hover:bg-muted"
               >
-                {user.avatar ? (
-                    <img
-                      src={user.avatar}
-                      alt="Avatar"
-                      onError={() => setUser((prev) => (prev ? { ...prev, avatar: undefined } : prev))}
-                      className="size-6 rounded-full object-cover border border-border shadow-sm"
-                    />
-                  ) : (
-                    <span className="grid size-6 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
-                      {user.username.charAt(0).toUpperCase()}
-                    </span>
-                  )}
-                <span className="hidden max-w-28 truncate sm:inline">{user.username}</span>
+                {me.avatar ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={me.avatar} alt="Avatar" className="size-6 rounded-full object-cover" />
+                ) : (
+                  <span className="grid size-6 place-items-center rounded-full bg-primary text-xs font-bold text-primary-foreground">
+                    {me.username.charAt(0).toUpperCase()}
+                  </span>
+                )}
+                <span className="hidden max-w-28 truncate sm:inline">{me.username}</span>
+                <span className="hidden rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground lg:inline">
+                  {ROLE_LABEL[me.role]}
+                </span>
               </Link>
               <button
                 type="button"
-                onClick={handleLogout}
+                onClick={logout}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm text-muted-foreground transition hover:bg-muted hover:text-foreground"
               >
                 <LogOut className="size-4" />
                 <span className="hidden md:inline">ออกจากระบบ</span>
               </button>
             </>
-          ) : authChecked ? (
+          ) : checked ? (
             <>
-              <Button
-                render={<Link href="/register" />}
-                nativeButton={false}
-                variant="outline"
-                className="h-8 sm:h-9 gap-1 sm:gap-2 rounded-full px-2.5 sm:px-3 text-xs sm:text-sm"
+              <Link
+                href="/register"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-border px-3.5 text-sm font-medium transition hover:bg-muted"
               >
-                <UserPlus className="size-3.5 sm:size-4" />
+                <UserPlus className="size-4" />
                 <span className="hidden sm:inline">สมัครสมาชิก</span>
-                <span className="sm:hidden">สมัคร</span>
-              </Button>
-              <Button
-                render={<Link href="/login" />}
-                nativeButton={false}
-                className="h-8 sm:h-9 gap-1 sm:gap-2 rounded-full px-3 sm:px-4 text-xs sm:text-sm"
+              </Link>
+              <Link
+                href="/login"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
               >
-                <LogIn className="size-3.5 sm:size-4 hidden sm:inline-block" />
+                <LogIn className="size-4" />
                 เข้าสู่ระบบ
-              </Button>
+              </Link>
             </>
           ) : null}
-        </nav>
+        </div>
       </div>
+
+      {/* เมนูสำหรับจอมือถือ */}
+      {nav.length > 0 && (
+        <nav className="flex gap-1 overflow-x-auto border-t border-border px-3 py-2 md:hidden">
+          {nav.map((item) => {
+            const active = pathname === item.href || pathname.startsWith(item.href + '/')
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
+                  active ? 'bg-primary/10 text-primary' : 'text-muted-foreground'
+                }`}
+              >
+                {item.label}
+              </Link>
+            )
+          })}
+        </nav>
+      )}
     </header>
-    <ReportModal 
-      isOpen={isReportModalOpen} 
-      onClose={() => setIsReportModalOpen(false)} 
-    />
-    </>
   )
 }

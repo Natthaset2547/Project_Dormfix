@@ -1,12 +1,20 @@
 'use client'
 
 import Link from 'next/link'
-import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
-import { Store } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { BACKEND_URL } from '@/lib/api'
+import { Wrench } from 'lucide-react'
+import { api } from '@/lib/api'
+import { inputCls, primaryBtnCls } from '@/lib/dorm'
+
+// บัญชีทดสอบ (สร้างจาก python manage.py seed_demo) — กดเพื่อกรอกให้อัตโนมัติ ใช้ตอนพรีเซนต์
+const DEMO_ACCOUNTS = [
+  { label: 'แอดมินกลาง', username: 'dormadmin', password: 'Admin12345' },
+  { label: 'เจ้าของหอสุขใจ', username: 'owner_sukjai', password: 'Dorm12345' },
+  { label: 'เจ้าของกรีนวิว', username: 'owner_greenview', password: 'Dorm12345' },
+  { label: 'ลูกหอ (A101)', username: 'tenant_somchai', password: 'Dorm12345' },
+  { label: 'ลูกหอ (B201)', username: 'tenant_nat', password: 'Dorm12345' },
+]
 
 export default function LoginPage() {
   const router = useRouter()
@@ -19,85 +27,52 @@ export default function LoginPage() {
     e.preventDefault()
     setError('')
     setLoading(true)
-
     try {
-      const csrfResponse = await fetch(`${BACKEND_URL}/api/auth/csrf/`, {
-        credentials: 'include',
-      })
-      const { csrfToken } = await csrfResponse.json()
-      const response = await fetch(`${BACKEND_URL}/api/auth/login/`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-        body: JSON.stringify({ identifier, password }),
-      })
-      const data = await response.json()
-      if (!response.ok) throw new Error(data.error || 'เข้าสู่ระบบไม่สำเร็จ')
-      router.push('/')
-    } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'เข้าสู่ระบบไม่สำเร็จ')
+      await api('/auth/login/', { method: 'POST', json: { identifier, password } })
+      router.push('/dashboard')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'เข้าสู่ระบบไม่สำเร็จ')
     } finally {
       setLoading(false)
     }
   }
 
-return (
+  return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-secondary/60 px-4 py-12">
       <div className="w-full max-w-md">
-        <Link href="/" className="mb-8 flex items-center justify-center gap-2">
-          <Image
-            src="/logo.jpg"
-            alt="โลโก้ HiuHiu"
-            width={32}
-            height={32}
-            className="rounded-md object-cover shadow-sm"
-          />
-          <span className="font-display text-lg font-bold text-foreground">HiuHiu</span>
+        <Link href="/" className="mb-6 flex items-center justify-center gap-2">
+          <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground">
+            <Wrench className="size-5" />
+          </span>
+          <span className="font-display text-xl font-bold text-foreground">DormFix</span>
         </Link>
 
-        <div className="rounded-3xl border border-border bg-card p-8 shadow-xl shadow-primary/5 sm:p-10">
-          <div className="mb-6 flex flex-col items-center gap-4">
-            <span className="grid size-16 place-items-center rounded-2xl bg-accent text-primary shadow-sm">
-              <Store className="size-8" />
-            </span>
-            <h1 className="font-display text-2xl font-bold text-foreground">เข้าสู่ระบบ</h1>
-          </div>
-
+        <div className="rounded-3xl border border-border bg-card p-8 shadow-xl shadow-primary/5">
+          <h1 className="mb-6 text-center font-display text-2xl font-bold text-foreground">เข้าสู่ระบบ</h1>
           <form onSubmit={onSubmit} className="space-y-4">
-            <div>
-              <label htmlFor="identifier" className="sr-only">
-                อีเมล หรือ ชื่อผู้ใช้งาน
-              </label>
-              <input
-                id="identifier"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="อีเมล หรือ ชื่อผู้ใช้งาน"
-                autoComplete="username"
-                className="h-13 w-full rounded-xl border border-transparent bg-muted px-4 py-3.5 text-sm outline-none transition focus:border-primary focus:bg-background focus:ring-2 focus:ring-ring/25"
-              />
-            </div>
-            <div>
-              <label htmlFor="password" className="sr-only">
-                รหัสผ่าน
-              </label>
-              <input
-                id="password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="รหัสผ่าน"
-                autoComplete="current-password"
-                className="h-13 w-full rounded-xl border border-transparent bg-muted px-4 py-3.5 text-sm outline-none transition focus:border-primary focus:bg-background focus:ring-2 focus:ring-ring/25"
-              />
-            </div>
-            {error && <p className="text-sm text-danger-foreground">{error}</p>}
-            <Button type="submit" className="h-13 w-full rounded-xl text-base font-semibold">
+            <input
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="อีเมล หรือ ชื่อผู้ใช้งาน"
+              autoComplete="username"
+              required
+              className={inputCls}
+            />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="รหัสผ่าน"
+              autoComplete="current-password"
+              required
+              className={inputCls}
+            />
+            {error && <p className="text-sm text-red-500">{error}</p>}
+            <button type="submit" disabled={loading} className={`${primaryBtnCls} h-11 w-full`}>
               {loading ? 'กำลังเข้าสู่ระบบ...' : 'เข้าสู่ระบบ'}
-            </Button>
+            </button>
           </form>
-
-          <p className="mt-6 text-center text-sm text-muted-foreground">
+          <p className="mt-5 text-center text-sm text-muted-foreground">
             ยังไม่มีบัญชี?{' '}
             <Link href="/register" className="font-semibold text-primary hover:underline">
               สมัครสมาชิก
@@ -105,11 +80,26 @@ return (
           </p>
         </div>
 
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          <Link href="/" className="hover:text-foreground">
-            &larr; กลับสู่หน้าแรก
-          </Link>
-        </p>
+        <div className="mt-5 rounded-2xl border border-dashed border-border bg-card/60 p-4">
+          <p className="mb-2 text-xs font-semibold text-muted-foreground">
+            🧪 บัญชีทดสอบ (กดเพื่อกรอกให้อัตโนมัติ)
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {DEMO_ACCOUNTS.map((a) => (
+              <button
+                key={a.username}
+                type="button"
+                onClick={() => {
+                  setIdentifier(a.username)
+                  setPassword(a.password)
+                }}
+                className="rounded-full border border-border bg-background px-3 py-1 text-xs transition hover:bg-muted"
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </main>
   )

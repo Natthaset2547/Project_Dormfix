@@ -1,0 +1,118 @@
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from .models import Dormitory, MaintenanceTicket
+
+
+class DormFixFlowTests(TestCase):
+    """ทดสอบเส้นทางหลักของระบบ + การแยกข้อมูลแต่ละหอ (Multi-tenant)"""
+
+    def setUp(self):
+        call_command('seed_demo', verbosity=0)
+
+    def login(self, username, password='Dorm12345'):
+        client = APIClient()
+        res = client.post('/api/auth/login/', {'identifier': username, 'password': password}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        return client
+
+    def test_tenant_sees_only_own_tickets(self):
+        client = self.login('tenant_somchai')
+        data = client.get('/api/tickets/').json()
+        self.assertTrue(data)
+        self.assertTrue(all(t['reporter'] == 'tenant_somchai' for t in data))
+
+    def test_owner_sees_only_own_dorm(self):
+        client = self.login('owner_sukjai')
+        data = client.get('/api/tickets/').json()
+        self.assertTrue(data)
+        self.assertTrue(all(t['dormitory']['name'] == 'หอพักสุขใจ' for t in data))
+
+    def test_owner_cannot_open_other_dorm_ticket(self):
+        other = MaintenanceTicket.objects.filter(dormitory__name='กรีนวิวเพลส').first()
+        client = self.login('owner_sukjai')
+        self.assertEqual(client.get(f'/api/tickets/{other.id}/').status_code, 404)
+        res = client.patch(f'/api/tickets/{other.id}/', {'status': 'done'}, format='json')
+        self.assertEqual(res.status_code, 404)
+
+    def test_tenant_cannot_change_status(self):
+        ticket = MaintenanceTicket.objects.filter(reporter__username='tenant_somchai').first()
+        client = self.login('tenant_somchai')
+        res = client.patch(f'/api/tickets/{ticket.id}/', {'status': 'done'}, format='json')
+        self.assertEqual(res.status_code, 403)
+
+    def test_owner_updates_status_and_logs_history(self):
+        ticket = MaintenanceTicket.objects.filter(dormitory__name='หอพักสุขใจ', status='pending').first()
+        client = self.login('owner_sukjai')
+        res = client.patch(
+            f'/api/tickets/{ticket.id}/',
+            {'status': 'in_progress', 'technician_info': 'ช่างเอ 081-000-0000'},
+            format='json',
+        )
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(body['status'], 'in_progress')
+        self.assertTrue(any(c['kind'] == 'status' for c in body['comments']))
+
+    def test_register_tenant_with_join_code_and_report(self):
+        dorm = Dormitory.objects.get(name='หอพักสุขใจ')
+        client = APIClient()
+        res = client.post('/api/auth/register/', {
+            'username': 'new_tenant', 'email': 'new@test.com', 'password': 'Passw0rd123',
+            'role': 'tenant', 'join_code': dorm.join_code, 'room_number': 'A301',
+        }, format='json')
+        self.assertEqual(res.status_code, 201, res.content)
+        res = client.post('/api/tickets/', {'title': 'ไฟดับ', 'category': 'electric'}, format='json')
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.json()['room_number'], 'A301')
+
+    def test_owner_register_is_pending_until_admin_approves(self):
+        client = APIClient()
+        res = client.post('/api/auth/register/', {
+            'username': 'new_owner', 'email': 'o@test.com', 'password': 'Passw0rd123',
+            'role': 'owner', 'dorm_name': 'หอใหม่',
+        }, format='json')
+        self.assertEqual(res.status_code, 201)
+        dorm = Dormitory.objects.get(name='หอใหม่')
+        self.assertEqual(dorm.status, 'pending')
+        # ยังไม่อนุมัติ -> ลูกหอใช้รหัสเข้าหอไม่ได้
+        tenant = self.login('tenant_nat')
+        res = tenant.post('/api/dorm/join/', {'join_code': dorm.join_code}, format='json')
+        self.assertEqual(res.status_code, 400)
+        # แอดมินอนุมัติ -> เข้าได้
+        admin = self.login('dormadmin', 'Admin12345')
+        res = admin.patch(f'/api/dorms/{dorm.id}/status/', {'status': 'approved'}, format='json')
+        self.assertEqual(res.status_code, 200)
+        res = tenant.post('/api/dorm/join/', {'join_code': dorm.join_code, 'room_number': 'C1'}, format='json')
+        self.assertEqual(res.status_code, 200)
+
+    def test_only_admin_lists_all_dorms(self):
+        self.assertEqual(self.login('owner_sukjai').get('/api/dorms/').status_code, 403)
+        res = self.login('dormadmin', 'Admin12345').get('/api/dorms/')
+        self.assertEqual(res.status_code, 200)
+        self.assertGreaterEqual(len(res.json()), 3)
+
+    def test_announcements_scoped_to_dorm(self):
+        titles = [a['title'] for a in self.login('tenant_nat').get('/api/announcements/').json()]
+        self.assertEqual(titles, ['ปรับปรุงสัญญาณ Wi-Fi ชั้น 3'])
+
+    def test_public_overview_and_check_code(self):
+        client = APIClient()
+        res = client.get('/api/public/overview/')
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        names = [d['name'] for d in body['dorms']]
+        self.assertIn('หอพักสุขใจ', names)
+        self.assertNotIn('บ้านสวนเรสซิเดนซ์', names)  # หอที่รออนุมัติต้องไม่โชว์หน้าแรก
+        self.assertTrue(all('join_code' not in d for d in body['dorms']))  # ห้ามหลุดรหัสเข้าหอ
+
+        approved_dorm = Dormitory.objects.get(name='หอพักสุขใจ')
+        pending_dorm = Dormitory.objects.get(name='บ้านสวนเรสซิเดนซ์')
+        ok = client.get(f'/api/public/check-code/?code={approved_dorm.join_code}')
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.json()['name'], 'หอพักสุขใจ')
+        blocked = client.get(f'/api/public/check-code/?code={pending_dorm.join_code}')
+        self.assertEqual(blocked.status_code, 404)
+
