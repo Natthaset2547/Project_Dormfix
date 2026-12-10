@@ -208,24 +208,28 @@ export default function DashboardPage() {
             ))}
           </div>
 
-          <div className={cardCls}>
-            <div className="flex items-center justify-between text-sm">
-              <span className="font-semibold text-foreground">อัตราการซ่อมเสร็จ</span>
-              <span className="font-bold text-emerald-500">{donePct}%</span>
-            </div>
-            <div className="mt-2 h-3 overflow-hidden rounded-full bg-muted">
-              <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${donePct}%` }} />
-            </div>
-            {stats.by_category.length > 0 && (
-              <div className="mt-4 flex flex-wrap gap-2">
-                {stats.by_category.map((c) => (
-                  <span key={c.category} className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
-                    {c.label} · {c.count}
-                  </span>
-                ))}
+          {me.role !== 'tenant' && (
+            <div className={cardCls}>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="font-semibold text-foreground">ภาพรวมงานซ่อม</span>
+                <span className="font-semibold text-emerald-500">
+                  ซ่อมเสร็จแล้ว {stats.tickets.done} จาก {stats.tickets.total} งาน
+                </span>
               </div>
-            )}
-          </div>
+              <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted">
+                <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${donePct}%` }} />
+              </div>
+              {stats.by_category.length > 0 && (
+                <div className="mt-4 flex flex-wrap gap-2">
+                  {stats.by_category.map((c) => (
+                    <span key={c.category} className="rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
+                      {c.label} · {c.count}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
 

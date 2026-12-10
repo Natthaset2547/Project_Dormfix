@@ -36,7 +36,7 @@ type PublicOverview = {
 }
 
 export default function HomePage() {
-  const { me } = useMe()
+  const { me, loading: authLoading } = useMe()
   const [overview, setOverview] = useState<PublicOverview | null>(null)
   const [codeInput, setCodeInput] = useState('')
   const [checking, setChecking] = useState(false)
@@ -122,7 +122,8 @@ export default function HomePage() {
           </div>
         </section>
 
-        {/* ---------- 2 กล่องเริ่มต้นใช้งานจริง (ลูกหอ vs เจ้าของหอ) ---------- */}
+        {/* ---------- 2 กล่องเริ่มต้นใช้งานจริง (แสดงเฉพาะตอนยังไม่ล็อกอิน) ---------- */}
+        {!authLoading && !me && (
         <section className="grid gap-5 md:grid-cols-2">
           {/* สำหรับลูกหอ: กรอกรหัสเข้าหอได้ทันที */}
           <div className={`${cardCls} flex flex-col justify-between gap-4`}>
@@ -161,14 +162,10 @@ export default function HomePage() {
                     <p className="font-bold text-foreground">{foundDorm.name}</p>
                   </div>
                   <Link
-                    href={
-                      me?.role === 'tenant'
-                        ? '/dorm'
-                        : `/register?role=tenant&code=${encodeURIComponent(foundDorm.join_code)}`
-                    }
+                    href={`/register?role=tenant&code=${encodeURIComponent(foundDorm.join_code)}`}
                     className={primaryBtnCls}
                   >
-                    {me?.role === 'tenant' ? 'ไปหน้าเข้าร่วมหอ' : 'สมัครเข้าหอนี้เลย'} <ArrowRight className="size-4" />
+                    สมัครเข้าหอนี้เลย <ArrowRight className="size-4" />
                   </Link>
                 </div>
               )}
@@ -218,6 +215,7 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+        )}
 
         {/* ---------- รายชื่อหอพักที่เปิดใช้งานจริงในฐานข้อมูล ---------- */}
         <section>
@@ -247,9 +245,7 @@ export default function HomePage() {
             </p>
           ) : (
             <div className="mt-4 grid gap-4 md:grid-cols-2">
-              {overview.dorms.map((d) => {
-                const pct = d.total_tickets ? Math.round((d.done_tickets / d.total_tickets) * 100) : 100
-                return (
+              {overview.dorms.map((d) => (
                   <div key={d.id} className={`${cardCls} flex flex-col justify-between gap-4`}>
                     <div>
                       <div className="flex items-start justify-between gap-3">
@@ -281,12 +277,11 @@ export default function HomePage() {
                         <Phone className="size-3.5" /> {d.phone || 'ติดต่อผ่านเจ้าของหอ'}
                       </span>
                       <span>
-                        ซ่อมสำเร็จ <b className="text-foreground">{d.done_tickets}/{d.total_tickets}</b> งาน ({pct}%)
+                        ซ่อมเสร็จแล้ว <b className="text-foreground">{d.done_tickets}</b> งาน
                       </span>
                     </div>
                   </div>
-                )
-              })}
+              ))}
             </div>
           )}
         </section>
