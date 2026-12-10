@@ -20,6 +20,7 @@ export type Me = {
   email: string
   is_staff: boolean
   role: Role
+  can_delete_account?: boolean
   avatar: string | null
   phone: string
   room_number: string

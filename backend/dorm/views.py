@@ -38,6 +38,7 @@ STATUS_LABELS = dict(TICKET_STATUS_CHOICES)
 PRIORITY_LABELS = dict(PRIORITY_CHOICES)
 DORM_STATUS_LABELS = dict(DORM_STATUS_CHOICES)
 MAX_IMAGES = 10
+MAX_ADMINS = 3   # กำหนดโควตาจำนวนแอดมินระบบกลางสูงสุด (แก้เลขนี้ได้ตามต้องการ)
 
 
 # =====================================================================
@@ -63,6 +64,15 @@ def role_of(user):
     if user.is_staff or user.is_superuser:
         return 'admin'
     return get_profile(user).role
+
+
+def admin_users_qs():
+    """รายชื่อบัญชีแอดมินระบบกลางทั้งหมด (ใช้เช็กโควตาและกันลบแอดมินคนสุดท้าย)"""
+    from django.db.models import Q
+    User = get_user_model()
+    return User.objects.filter(
+        Q(is_staff=True) | Q(is_superuser=True) | Q(profile__role='admin')
+    ).distinct().order_by('id')
 
 
 def dorm_of(user):
@@ -132,6 +142,7 @@ def user_payload(user):
         'email': user.email,
         'is_staff': user.is_staff,
         'role': role,
+        'can_delete_account': (role != 'admin') or (admin_users_qs().count() > 1),
         'avatar': profile.avatar_base64 or None,
         'phone': profile.phone,
         'room_number': profile.room_number,
@@ -344,11 +355,11 @@ def update_profile(request):
 @api_view(['POST'])
 @auth_required
 def delete_account(request):
-    """ลบบัญชีของตัวเอง (ต้องยืนยันรหัสผ่าน / แอดมินกลางไม่สามารถลบตัวเองได้)"""
+    """ลบบัญชีของตัวเอง (ต้องยืนยันรหัสผ่าน / แอดมินลบตัวเองได้ถ้ามีแอดมินมากกว่า 1 คน)"""
     user = request.user
     role = role_of(user)
-    if role == 'admin':
-        return Response({'error': 'บัญชีแอดมินระบบกลางไม่สามารถลบตัวเองได้'}, status=403)
+    if role == 'admin' and admin_users_qs().count() <= 1:
+        return Response({'error': 'ไม่สามารถลบบัญชีได้ เนื่องจากคุณเป็นแอดมินคนสุดท้ายของระบบ'}, status=400)
 
     password = str(request.data.get('password', ''))
     if not password:
@@ -365,6 +376,78 @@ def delete_account(request):
     logout(request)
     user.delete()
     return Response({'message': 'ลบบัญชีเรียบร้อยแล้ว'})
+
+
+# =====================================================================
+# 3.5) จัดการบัญชีแอดมินระบบกลาง (จำกัดโควตาสูงสุด MAX_ADMINS คน)
+# =====================================================================
+def admins_response(current_user):
+    return {
+        'max_admins': MAX_ADMINS,
+        'admins': [
+            {
+                'id': u.id,
+                'username': u.username,
+                'email': u.email,
+                'is_me': u.id == current_user.id,
+                'date_joined': u.date_joined.isoformat(),
+            }
+            for u in admin_users_qs()
+        ],
+    }
+
+
+@api_view(['GET', 'POST'])
+@auth_required
+def admin_list(request):
+    """ดูรายชื่อแอดมินทั้งหมด / เพิ่มแอดมินคนใหม่ (ไม่เกิน MAX_ADMINS คน)"""
+    if role_of(request.user) != 'admin':
+        return Response({'error': 'เฉพาะแอดมินเท่านั้น'}, status=403)
+
+    if request.method == 'POST':
+        if admin_users_qs().count() >= MAX_ADMINS:
+            return Response({'error': f'จำนวนแอดมินครบโควตาสูงสุด ({MAX_ADMINS} คน) แล้ว'}, status=400)
+
+        username = str(request.data.get('username', '')).strip()
+        email = str(request.data.get('email', '')).strip()
+        password = str(request.data.get('password', ''))
+        if not username or not email or not password:
+            return Response({'error': 'กรุณากรอกชื่อผู้ใช้ อีเมล และรหัสผ่านให้ครบ'}, status=400)
+        if len(password) < 8:
+            return Response({'error': 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร'}, status=400)
+
+        User = get_user_model()
+        if User.objects.filter(username__iexact=username).exists():
+            return Response({'error': 'ชื่อผู้ใช้นี้ถูกใช้ไปแล้ว'}, status=400)
+        if User.objects.filter(email__iexact=email).exists():
+            return Response({'error': 'อีเมลนี้ถูกใช้ไปแล้ว'}, status=400)
+
+        new_admin = User.objects.create_user(
+            username=username, email=email, password=password, is_staff=True
+        )
+        profile = get_profile(new_admin)
+        profile.role = 'admin'
+        profile.save()
+        return Response(admins_response(request.user), status=201)
+
+    return Response(admins_response(request.user))
+
+
+@api_view(['DELETE'])
+@auth_required
+def admin_remove(request, user_id):
+    """ลบแอดมินคนอื่นออกจากระบบ (ห้ามลบตัวเองตรงนี้ และห้ามลบแอดมินคนสุดท้าย)"""
+    if role_of(request.user) != 'admin':
+        return Response({'error': 'เฉพาะแอดมินเท่านั้น'}, status=403)
+    if user_id == request.user.id:
+        return Response({'error': 'หากต้องการลบบัญชีของตัวเอง กรุณาไปที่หน้าโปรไฟล์'}, status=400)
+    if admin_users_qs().count() <= 1:
+        return Response({'error': 'ไม่สามารถลบแอดมินคนสุดท้ายของระบบได้'}, status=400)
+    target = admin_users_qs().filter(id=user_id).first()
+    if not target:
+        return Response({'error': 'ไม่พบบัญชีแอดมินนี้'}, status=404)
+    target.delete()
+    return Response(admins_response(request.user))
 
 
 # =====================================================================

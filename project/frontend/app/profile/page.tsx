@@ -70,7 +70,9 @@ export default function ProfilePage() {
     const warningText =
       me?.role === 'owner'
         ? 'ยืนยันการลบบัญชีเจ้าของหอ?\nหอพัก ประกาศ และใบแจ้งซ่อมทั้งหมดของหอนี้จะถูกลบอย่างถาวร (ไม่สามารถกู้คืนได้)'
-        : 'ยืนยันการลบบัญชีของคุณ?\nข้อมูลส่วนตัวและประวัติใบแจ้งซ่อมทั้งหมดจะถูกลบอย่างถาวร (ไม่สามารถกู้คืนได้)'
+        : me?.role === 'admin'
+          ? 'ยืนยันการลบบัญชีแอดมินของคุณ?\nคุณจะออกจากระบบและไม่สามารถใช้บัญชีนี้เข้าสู่ระบบได้อีก'
+          : 'ยืนยันการลบบัญชีของคุณ?\nข้อมูลส่วนตัวและประวัติใบแจ้งซ่อมทั้งหมดจะถูกลบอย่างถาวร (ไม่สามารถกู้คืนได้)'
     if (!confirm(warningText)) return
 
     setDeleting(true)
@@ -148,9 +150,9 @@ export default function ProfilePage() {
         </button>
       </form>
 
-      {/* ส่วนลบบัญชีถาวร (เฉพาะลูกหอและเจ้าของหอ — ซ่อนสำหรับแอดมินกลาง) */}
-      {me && me.role !== 'admin' && (
-        <form onSubmit={handleDeleteAccount} className={`${cardCls} space-y-4 border-red-500/35`}>
+      {/* ส่วนลบบัญชีถาวร (รองรับทุกบทบาท — แอดมินลบตัวเองได้เฉพาะเมื่อมีแอดมินมากกว่า 1 คน) */}
+      {me && (
+        <div className={`${cardCls} space-y-4 border-red-500/35`}>
           <div className="flex items-start gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-500/12 text-red-500">
               <AlertTriangle className="size-5" />
@@ -160,33 +162,43 @@ export default function ProfilePage() {
               <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                 {me.role === 'owner'
                   ? 'การลบบัญชีเจ้าของหอจะลบหอพัก ประกาศ และใบแจ้งซ่อมทั้งหมดของหอนี้ถาวร (บัญชีลูกหอจะไม่ถูกลบ แค่หลุดออกจากหอพักนี้)'
-                  : 'การลบบัญชีจะลบข้อมูลส่วนตัวและประวัติใบแจ้งซ่อมทั้งหมดของคุณอย่างถาวร ไม่สามารถกู้คืนได้'}
+                  : me.role === 'admin'
+                    ? 'แอดมินสามารถลบบัญชีของตัวเองได้เมื่อมีแอดมินคนอื่นเหลืออยู่ในระบบอย่างน้อย 1 คน'
+                    : 'การลบบัญชีจะลบข้อมูลส่วนตัวและประวัติใบแจ้งซ่อมทั้งหมดของคุณอย่างถาวร ไม่สามารถกู้คืนได้'}
               </p>
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 sm:flex-row">
-            <input
-              type="password"
-              value={deletePassword}
-              onChange={(e) => {
-                setDeletePassword(e.target.value)
-                setDeleteError('')
-              }}
-              placeholder="กรอกรหัสผ่านปัจจุบันเพื่อยืนยัน"
-              className={inputCls}
-            />
-            <button
-              type="submit"
-              disabled={deleting}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-5 text-sm font-semibold text-red-500 transition hover:bg-red-500/20 disabled:opacity-50"
-            >
-              <Trash2 className="size-4" />
-              {deleting ? 'กำลังลบบัญชี...' : 'ลบบัญชีถาวร'}
-            </button>
-          </div>
-          {deleteError && <p className="text-sm text-red-500">{deleteError}</p>}
-        </form>
+          {me.role === 'admin' && me.can_delete_account === false ? (
+            <p className="rounded-xl bg-muted/60 px-4 py-3 text-xs text-muted-foreground">
+              🔒 บัญชีนี้เป็นแอดมินคนสุดท้ายของระบบ จึงไม่สามารถลบบัญชีได้ (หากต้องการลบ กรุณาเพิ่มแอดมินสำรองที่หน้าแดชบอร์ดก่อน)
+            </p>
+          ) : (
+            <form onSubmit={handleDeleteAccount} className="space-y-3">
+              <div className="flex flex-col gap-3 sm:flex-row">
+                <input
+                  type="password"
+                  value={deletePassword}
+                  onChange={(e) => {
+                    setDeletePassword(e.target.value)
+                    setDeleteError('')
+                  }}
+                  placeholder="กรอกรหัสผ่านปัจจุบันเพื่อยืนยัน"
+                  className={inputCls}
+                />
+                <button
+                  type="submit"
+                  disabled={deleting}
+                  className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-5 text-sm font-semibold text-red-500 transition hover:bg-red-500/20 disabled:opacity-50"
+                >
+                  <Trash2 className="size-4" />
+                  {deleting ? 'กำลังลบบัญชี...' : 'ลบบัญชีถาวร'}
+                </button>
+              </div>
+              {deleteError && <p className="text-sm text-red-500">{deleteError}</p>}
+            </form>
+          )}
+        </div>
       )}
     </PageShell>
   )

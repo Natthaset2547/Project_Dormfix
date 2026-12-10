@@ -3,13 +3,13 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
-import { Building2, Check, Clock, Copy, Loader2, Users, Wrench, AlertTriangle } from 'lucide-react'
+import { Building2, Check, Clock, Copy, Loader2, ShieldCheck, Trash2, UserPlus, Users, Wrench, AlertTriangle } from 'lucide-react'
 import { PageShell } from '@/components/page-shell'
 import { JoinDormForm } from '@/components/join-dorm-form'
 import { TicketCard, type TicketSummary } from '@/components/ticket-card'
 import { api } from '@/lib/api'
 import { useMe } from '@/lib/use-me'
-import { DORM_STATUS_META, STATUS_META, cardCls, outlineBtnCls, primaryBtnCls } from '@/lib/dorm'
+import { DORM_STATUS_META, STATUS_META, cardCls, inputCls, outlineBtnCls, primaryBtnCls } from '@/lib/dorm'
 
 type Stats = {
   role: string
@@ -31,12 +31,25 @@ type DormRow = {
   join_code: string
 }
 
+type AdminRow = {
+  id: number
+  username: string
+  email: string
+  is_me: boolean
+  date_joined: string
+}
+
 export default function DashboardPage() {
   const router = useRouter()
   const { me, loading, refresh } = useMe()
   const [stats, setStats] = useState<Stats | null>(null)
   const [recent, setRecent] = useState<TicketSummary[]>([])
   const [dorms, setDorms] = useState<DormRow[]>([])
+  const [admins, setAdmins] = useState<AdminRow[]>([])
+  const [maxAdmins, setMaxAdmins] = useState(3)
+  const [newAdmin, setNewAdmin] = useState({ username: '', email: '', password: '' })
+  const [adminError, setAdminError] = useState('')
+  const [addingAdmin, setAddingAdmin] = useState(false)
   const [dormInfo, setDormInfo] = useState<{ join_code?: string } | null>(null)
   const [copied, setCopied] = useState(false)
 
@@ -49,7 +62,15 @@ export default function DashboardPage() {
     const [s, t] = await Promise.all([api<Stats>('/stats/'), api<TicketSummary[]>('/tickets/')])
     setStats(s)
     setRecent(t.slice(0, 6))
-    if (me.role === 'admin') setDorms(await api<DormRow[]>('/dorms/'))
+    if (me.role === 'admin') {
+      const [dList, aRes] = await Promise.all([
+        api<DormRow[]>('/dorms/'),
+        api<{ max_admins: number; admins: AdminRow[] }>('/admins/'),
+      ])
+      setDorms(dList)
+      setAdmins(aRes.admins)
+      setMaxAdmins(aRes.max_admins)
+    }
     if (me.role === 'owner') {
       const d = await api<{ dormitory: { join_code?: string } | null }>('/dorm/me/')
       setDormInfo(d.dormitory)
@@ -63,6 +84,39 @@ export default function DashboardPage() {
   async function setDormStatus(id: number, status: string) {
     await api(`/dorms/${id}/status/`, { method: 'PATCH', json: { status } })
     load()
+  }
+
+  async function handleAddAdmin(e: React.FormEvent) {
+    e.preventDefault()
+    setAdminError('')
+    setAddingAdmin(true)
+    try {
+      const res = await api<{ max_admins: number; admins: AdminRow[] }>('/admins/', {
+        method: 'POST',
+        json: newAdmin,
+      })
+      setAdmins(res.admins)
+      setMaxAdmins(res.max_admins)
+      setNewAdmin({ username: '', email: '', password: '' })
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : 'เพิ่มแอดมินไม่สำเร็จ')
+    } finally {
+      setAddingAdmin(false)
+    }
+  }
+
+  async function handleRemoveAdmin(id: number, username: string) {
+    if (!confirm(`ลบบัญชีแอดมิน "${username}" ออกจากระบบใช่ไหม?`)) return
+    setAdminError('')
+    try {
+      const res = await api<{ max_admins: number; admins: AdminRow[] }>(`/admins/${id}/`, {
+        method: 'DELETE',
+      })
+      setAdmins(res.admins)
+      setMaxAdmins(res.max_admins)
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : 'ลบแอดมินไม่สำเร็จ')
+    }
   }
 
   function copyCode(code: string) {
@@ -252,6 +306,97 @@ export default function DashboardPage() {
                 </tbody>
               </table>
             </div>
+          </div>
+
+          {/* จัดการบัญชีแอดมินระบบกลาง (จำกัดโควตาสูงสุด) */}
+          <div className={`${cardCls} space-y-4`}>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <ShieldCheck className="size-5 text-primary" />
+                <div>
+                  <h2 className="font-bold text-foreground">จัดการบัญชีแอดมินระบบกลาง</h2>
+                  <p className="text-xs text-muted-foreground">
+                    กำหนดจำนวนแอดมินสูงสุดได้ไม่เกิน {maxAdmins} คน (แอดมินลบตัวเองได้เมื่อมีมากกว่า 1 คน)
+                  </p>
+                </div>
+              </div>
+              <span className="rounded-full bg-primary/10 px-3 py-1 text-xs font-bold text-primary">
+                {admins.length} / {maxAdmins} คน
+              </span>
+            </div>
+
+            <div className="divide-y divide-border rounded-xl border border-border">
+              {admins.map((a) => (
+                <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                  <div>
+                    <p className="font-semibold text-foreground">
+                      {a.username}{' '}
+                      {a.is_me && (
+                        <span className="ml-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-bold text-primary">
+                          บัญชีของคุณ
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-xs text-muted-foreground">{a.email}</p>
+                  </div>
+                  {a.is_me ? (
+                    <Link href="/profile" className="text-xs text-muted-foreground hover:text-primary hover:underline">
+                      จัดการที่หน้าโปรไฟล์
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveAdmin(a.id, a.username)}
+                      className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-semibold text-red-500 transition hover:bg-red-500/10"
+                    >
+                      <Trash2 className="size-3.5" /> ลบแอดมิน
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            {admins.length < maxAdmins ? (
+              <form onSubmit={handleAddAdmin} className="space-y-3 rounded-xl border border-dashed border-border bg-muted/30 p-4">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                  <UserPlus className="size-4 text-primary" /> เพิ่มแอดมินคนใหม่ (เหลือโควตา {maxAdmins - admins.length} คน)
+                </p>
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <input
+                    required
+                    value={newAdmin.username}
+                    onChange={(e) => setNewAdmin({ ...newAdmin, username: e.target.value })}
+                    placeholder="ชื่อผู้ใช้"
+                    className={inputCls}
+                  />
+                  <input
+                    required
+                    type="email"
+                    value={newAdmin.email}
+                    onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })}
+                    placeholder="อีเมล"
+                    className={inputCls}
+                  />
+                  <input
+                    required
+                    minLength={8}
+                    type="password"
+                    value={newAdmin.password}
+                    onChange={(e) => setNewAdmin({ ...newAdmin, password: e.target.value })}
+                    placeholder="รหัสผ่าน (8+ ตัวอักษร)"
+                    className={inputCls}
+                  />
+                </div>
+                {adminError && <p className="text-sm text-red-500">{adminError}</p>}
+                <button type="submit" disabled={addingAdmin} className={primaryBtnCls}>
+                  {addingAdmin ? 'กำลังสร้าง...' : '+ เพิ่มแอดมิน'}
+                </button>
+              </form>
+            ) : (
+              <p className="rounded-xl bg-muted/50 px-4 py-2.5 text-xs text-muted-foreground">
+                ครบจำนวนแอดมินสูงสุดที่กำหนดไว้แล้ว ({maxAdmins} คน) — หากต้องการเพิ่มคนใหม่ต้องลบแอดมินเดิมออกก่อน
+              </p>
+            )}
           </div>
         </>
       )}

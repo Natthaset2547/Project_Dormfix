@@ -136,9 +136,10 @@ class DormFixFlowTests(TestCase):
 
     def test_delete_account_rules(self):
         User = get_user_model()
-        # แอดมินไม่สามารถลบตัวเองได้ (403)
+        # แอดมินคนสุดท้ายไม่สามารถลบตัวเองได้ (400)
         admin = self.login('dormadmin', 'Admin12345')
-        self.assertEqual(admin.post('/api/auth/delete-account/', {'password': 'Admin12345'}, format='json').status_code, 403)
+        self.assertFalse(admin.get('/api/auth/me/').json()['user']['can_delete_account'])
+        self.assertEqual(admin.post('/api/auth/delete-account/', {'password': 'Admin12345'}, format='json').status_code, 400)
 
         # รหัสผ่านผิด -> ลบไม่ได้ (400)
         tenant = self.login('tenant_ploy')
@@ -156,6 +157,30 @@ class DormFixFlowTests(TestCase):
         nat = User.objects.get(username='tenant_nat')
         self.assertIsNone(nat.profile.dormitory)
         self.assertEqual(nat.profile.room_number, '')
+
+    def test_admin_quota_and_last_admin_protection(self):
+        User = get_user_model()
+        # คนไม่ใช่แอดมินเข้าไม่ได้ (403)
+        self.assertEqual(self.login('owner_sukjai').get('/api/admins/').status_code, 403)
+
+        admin = self.login('dormadmin', 'Admin12345')
+        # เพิ่มแอดมินคนที่ 2 และคนที่ 3 ได้ (โควตาสูงสุด = 3)
+        r2 = admin.post('/api/admins/', {'username': 'admin2', 'email': 'a2@test.com', 'password': 'Password123'}, format='json')
+        self.assertEqual(r2.status_code, 201)
+        r3 = admin.post('/api/admins/', {'username': 'admin3', 'email': 'a3@test.com', 'password': 'Password123'}, format='json')
+        self.assertEqual(r3.status_code, 201)
+        self.assertEqual(len(r3.json()['admins']), 3)
+
+        # คนที่ 4 ต้องเกินโควตา (400)
+        r4 = admin.post('/api/admins/', {'username': 'admin4', 'email': 'a4@test.com', 'password': 'Password123'}, format='json')
+        self.assertEqual(r4.status_code, 400)
+
+        # พอมีแอดมินมากกว่า 1 คนแล้ว admin2 สามารถลบบัญชีตัวเองได้ (200)
+        admin2 = self.login('admin2', 'Password123')
+        self.assertTrue(admin2.get('/api/auth/me/').json()['user']['can_delete_account'])
+        self.assertEqual(admin2.post('/api/auth/delete-account/', {'password': 'Password123'}, format='json').status_code, 200)
+        self.assertFalse(User.objects.filter(username='admin2').exists())
+
 
 
 
