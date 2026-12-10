@@ -287,7 +287,12 @@ def login_view(request):
     identifier = str(request.data.get('identifier', '')).strip()
     password = str(request.data.get('password', ''))
     User = get_user_model()
-    found = User.objects.filter(email__iexact=identifier).first()   # พิมพ์อีเมลหรือชื่อผู้ใช้ก็ได้
+    found = (
+        User.objects.filter(email__iexact=identifier).first()
+        or User.objects.filter(username__iexact=identifier).first()
+    )
+    if found and not found.is_active and found.check_password(password):
+        return Response({'error': 'บัญชีนี้ถูกระงับการใช้งานชั่วคราว กรุณาติดต่อแอดมิน'}, status=403)
     username = found.username if found else identifier
     user = authenticate(request, username=username, password=password)
     if user is None:
@@ -448,6 +453,54 @@ def admin_remove(request, user_id):
         return Response({'error': 'ไม่พบบัญชีแอดมินนี้'}, status=404)
     target.delete()
     return Response(admins_response(request.user))
+
+
+def managed_user_row(u):
+    profile = get_profile(u)
+    role = role_of(u)
+    dorm = dorm_of(u)
+    return {
+        'id': u.id,
+        'username': u.username,
+        'email': u.email,
+        'role': role,
+        'dorm_name': dorm.name if dorm else '',
+        'room_number': profile.room_number if role == 'tenant' else '',
+        'phone': profile.phone,
+        'is_active': u.is_active,
+        'date_joined': u.date_joined.isoformat(),
+    }
+
+
+@api_view(['GET'])
+@auth_required
+def user_list(request):
+    """แอดมินกลางดูรายชื่อเจ้าของหอและลูกหอทั้งหมดในระบบ"""
+    if role_of(request.user) != 'admin':
+        return Response({'error': 'เฉพาะแอดมินเท่านั้น'}, status=403)
+    User = get_user_model()
+    admin_ids = admin_users_qs().values_list('id', flat=True)
+    users = User.objects.exclude(id__in=admin_ids).select_related('profile', 'profile__dormitory').order_by('-date_joined')
+    return Response([managed_user_row(u) for u in users])
+
+
+@api_view(['PATCH'])
+@auth_required
+def user_set_active(request, user_id):
+    """แอดมินกลางกดระงับบัญชี (is_active=False) หรือปลดระงับ (is_active=True)"""
+    if role_of(request.user) != 'admin':
+        return Response({'error': 'เฉพาะแอดมินเท่านั้น'}, status=403)
+    User = get_user_model()
+    target = User.objects.filter(id=user_id).first()
+    if not target:
+        return Response({'error': 'ไม่พบผู้ใช้งานนี้'}, status=404)
+    if role_of(target) == 'admin':
+        return Response({'error': 'ไม่สามารถระงับบัญชีแอดมินจากหน้านี้ได้'}, status=400)
+    if 'is_active' not in request.data:
+        return Response({'error': 'กรุณาระบุสถานะ is_active'}, status=400)
+    target.is_active = bool(request.data.get('is_active'))
+    target.save(update_fields=['is_active'])
+    return Response(managed_user_row(target))
 
 
 # =====================================================================

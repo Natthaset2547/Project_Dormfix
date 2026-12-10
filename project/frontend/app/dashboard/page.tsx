@@ -3,13 +3,13 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
-import { Building2, Check, Clock, Copy, Loader2, ShieldCheck, Trash2, UserPlus, Users, Wrench, AlertTriangle } from 'lucide-react'
+import { Building2, Check, Clock, Copy, Loader2, Search, ShieldCheck, Trash2, UserPlus, Users, Wrench, AlertTriangle } from 'lucide-react'
 import { PageShell } from '@/components/page-shell'
 import { JoinDormForm } from '@/components/join-dorm-form'
 import { TicketCard, type TicketSummary } from '@/components/ticket-card'
 import { api } from '@/lib/api'
 import { useMe } from '@/lib/use-me'
-import { DORM_STATUS_META, STATUS_META, cardCls, inputCls, outlineBtnCls, primaryBtnCls } from '@/lib/dorm'
+import { DORM_STATUS_META, ROLE_LABEL, STATUS_META, cardCls, inputCls, outlineBtnCls, primaryBtnCls } from '@/lib/dorm'
 
 type Stats = {
   role: string
@@ -39,6 +39,18 @@ type AdminRow = {
   date_joined: string
 }
 
+type ManagedUserRow = {
+  id: number
+  username: string
+  email: string
+  role: 'owner' | 'tenant'
+  dorm_name: string
+  room_number: string
+  phone: string
+  is_active: boolean
+  date_joined: string
+}
+
 export default function DashboardPage() {
   const router = useRouter()
   const { me, loading, refresh } = useMe()
@@ -46,6 +58,9 @@ export default function DashboardPage() {
   const [recent, setRecent] = useState<TicketSummary[]>([])
   const [dorms, setDorms] = useState<DormRow[]>([])
   const [admins, setAdmins] = useState<AdminRow[]>([])
+  const [usersList, setUsersList] = useState<ManagedUserRow[]>([])
+  const [userSearch, setUserSearch] = useState('')
+  const [userRoleFilter, setUserRoleFilter] = useState<'all' | 'owner' | 'tenant'>('all')
   const [maxAdmins, setMaxAdmins] = useState(3)
   const [newAdmin, setNewAdmin] = useState({ username: '', email: '', password: '' })
   const [adminError, setAdminError] = useState('')
@@ -63,13 +78,15 @@ export default function DashboardPage() {
     setStats(s)
     setRecent(t.slice(0, 6))
     if (me.role === 'admin') {
-      const [dList, aRes] = await Promise.all([
+      const [dList, aRes, uList] = await Promise.all([
         api<DormRow[]>('/dorms/'),
         api<{ max_admins: number; admins: AdminRow[] }>('/admins/'),
+        api<ManagedUserRow[]>('/users/'),
       ])
       setDorms(dList)
       setAdmins(aRes.admins)
       setMaxAdmins(aRes.max_admins)
+      setUsersList(uList)
     }
     if (me.role === 'owner') {
       const d = await api<{ dormitory: { join_code?: string } | null }>('/dorm/me/')
@@ -84,6 +101,16 @@ export default function DashboardPage() {
   async function setDormStatus(id: number, status: string) {
     await api(`/dorms/${id}/status/`, { method: 'PATCH', json: { status } })
     load()
+  }
+
+  async function toggleUserActive(u: ManagedUserRow) {
+    const actionLabel = u.is_active ? 'ระงับบัญชี' : 'เปิดใช้งานบัญชี'
+    if (!confirm(`ต้องการ${actionLabel} "${u.username}" ใช่ไหม?`)) return
+    const updated = await api<ManagedUserRow>(`/users/${u.id}/active/`, {
+      method: 'PATCH',
+      json: { is_active: !u.is_active },
+    })
+    setUsersList((prev) => prev.map((item) => (item.id === u.id ? updated : item)))
   }
 
   async function handleAddAdmin(e: React.FormEvent) {
@@ -310,6 +337,133 @@ export default function DashboardPage() {
                 </tbody>
               </table>
             </div>
+          </div>
+
+          {/* รายชื่อผู้ใช้งานทั้งหมด (เจ้าของหอ & ลูกหอ) */}
+          <div className={`${cardCls} space-y-4`}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <Users className="size-5 text-primary" />
+                <div>
+                  <h2 className="font-bold text-foreground">รายชื่อผู้ใช้งานทั้งหมด (เจ้าของหอ & ลูกหอ)</h2>
+                  <p className="text-xs text-muted-foreground">
+                    ตรวจสอบข้อมูลสมาชิกและระงับบัญชีชั่วคราวได้ (ใช้คอลัมน์ is_active ในฐานข้อมูล)
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(['all', 'owner', 'tenant'] as const).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setUserRoleFilter(r)}
+                    className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
+                      userRoleFilter === r
+                        ? 'bg-primary text-primary-foreground'
+                        : 'bg-muted text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {r === 'all' ? `ทั้งหมด (${usersList.length})` : r === 'owner' ? 'เจ้าของหอ' : 'ลูกหอ'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="relative max-w-sm">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+              <input
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                placeholder="ค้นหาชื่อผู้ใช้ อีเมล หรือชื่อหอพัก..."
+                className={`${inputCls} pl-10`}
+              />
+            </div>
+
+            {(() => {
+              const q = userSearch.trim().toLowerCase()
+              const filteredUsers = usersList.filter((u) => {
+                if (userRoleFilter !== 'all' && u.role !== userRoleFilter) return false
+                if (!q) return true
+                return (
+                  u.username.toLowerCase().includes(q) ||
+                  u.email.toLowerCase().includes(q) ||
+                  u.dorm_name.toLowerCase().includes(q)
+                )
+              })
+              if (filteredUsers.length === 0) {
+                return (
+                  <p className="rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+                    ไม่พบรายชื่อผู้ใช้งานตามเงื่อนไขที่ค้นหา
+                  </p>
+                )
+              }
+              return (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[660px] text-left text-sm">
+                    <thead className="text-xs text-muted-foreground">
+                      <tr className="border-b border-border">
+                        <th className="py-2 pr-3">ผู้ใช้งาน</th>
+                        <th className="py-2 pr-3">บทบาท</th>
+                        <th className="py-2 pr-3">หอพัก / ห้อง</th>
+                        <th className="py-2 pr-3">สถานะ</th>
+                        <th className="py-2">จัดการ</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredUsers.map((u) => (
+                        <tr key={u.id} className="border-b border-border/60 last:border-0">
+                          <td className="py-3 pr-3">
+                            <p className="font-semibold text-foreground">{u.username}</p>
+                            <p className="text-[11px] text-muted-foreground">
+                              {u.email}{u.phone ? ` · ${u.phone}` : ''}
+                            </p>
+                          </td>
+                          <td className="py-3 pr-3">
+                            <span className="rounded-full bg-muted px-2.5 py-0.5 text-xs font-medium text-foreground">
+                              {ROLE_LABEL[u.role]}
+                            </span>
+                          </td>
+                          <td className="py-3 pr-3 text-muted-foreground">
+                            {u.dorm_name ? (
+                              <>
+                                <span className="text-foreground">{u.dorm_name}</span>
+                                {u.room_number && <span className="text-xs"> · ห้อง {u.room_number}</span>}
+                              </>
+                            ) : (
+                              <span className="text-xs">ยังไม่สังกัดหอ</span>
+                            )}
+                          </td>
+                          <td className="py-3 pr-3">
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                                u.is_active
+                                  ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-500'
+                                  : 'border-red-500/40 bg-red-500/10 text-red-500'
+                              }`}
+                            >
+                              {u.is_active ? 'ใช้งานปกติ' : 'ถูกระงับ'}
+                            </span>
+                          </td>
+                          <td className="py-3">
+                            <button
+                              type="button"
+                              onClick={() => toggleUserActive(u)}
+                              className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+                                u.is_active
+                                  ? 'bg-red-500/15 text-red-500 hover:bg-red-500/25'
+                                  : 'bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25'
+                              }`}
+                            >
+                              {u.is_active ? 'ระงับบัญชี' : 'ปลดระงับ'}
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            })()}
           </div>
 
           {/* จัดการบัญชีแอดมินระบบกลาง (จำกัดโควตาสูงสุด) */}

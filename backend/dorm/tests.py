@@ -181,6 +181,34 @@ class DormFixFlowTests(TestCase):
         self.assertEqual(admin2.post('/api/auth/delete-account/', {'password': 'Password123'}, format='json').status_code, 200)
         self.assertFalse(User.objects.filter(username='admin2').exists())
 
+    def test_admin_user_list_and_suspend(self):
+        # คนไม่ใช่แอดมินเข้าไม่ได้ (403)
+        self.assertEqual(self.login('owner_sukjai').get('/api/users/').status_code, 403)
+
+        admin = self.login('dormadmin', 'Admin12345')
+        res = admin.get('/api/users/')
+        self.assertEqual(res.status_code, 200)
+        users = res.json()
+        somchai = next(u for u in users if u['username'] == 'tenant_somchai')
+        self.assertTrue(somchai['is_active'])
+        self.assertFalse(any(u['role'] == 'admin' for u in users))
+
+        # แอดมินระงับบัญชี tenant_somchai -> ล็อกอินไม่ได้ (403) และ session เดิมหลุดทันที (401)
+        tenant_client = self.login('tenant_somchai')
+        patch = admin.patch(f"/api/users/{somchai['id']}/active/", {'is_active': False}, format='json')
+        self.assertEqual(patch.status_code, 200)
+        self.assertFalse(patch.json()['is_active'])
+        self.assertEqual(tenant_client.get('/api/auth/me/').status_code, 401)
+        login_res = APIClient().post('/api/auth/login/', {'identifier': 'tenant_somchai', 'password': 'Dorm12345'}, format='json')
+        self.assertEqual(login_res.status_code, 403)
+
+        # แอดมินปลดระงับ -> กลับมาล็อกอินได้ตามปกติ (200)
+        patch2 = admin.patch(f"/api/users/{somchai['id']}/active/", {'is_active': True}, format='json')
+        self.assertEqual(patch2.status_code, 200)
+        self.assertTrue(patch2.json()['is_active'])
+        self.login('tenant_somchai')
+
+
 
 
 

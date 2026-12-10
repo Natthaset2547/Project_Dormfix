@@ -13,9 +13,11 @@ urlpatterns = [
     path('auth/update-profile/', views.update_profile),
     path('auth/delete-account/', views.delete_account),
 
-    # --- จัดการแอดมินระบบกลาง (จำกัดโควตา) ---
+    # --- จัดการแอดมินระบบกลาง (จำกัดโควตา) และรายชื่อผู้ใช้ ---
     path('admins/', views.admin_list),
     path('admins/<int:user_id>/', views.admin_remove),
+    path('users/', views.user_list),
+    path('users/<int:user_id>/active/', views.user_set_active),
 
     # --- หอพัก ---
     path('dorms/', views.dorm_list),                          # แอดมิน: ดูหอทั้งหมด
