@@ -6,8 +6,10 @@ import {
   ArrowRight,
   Building2,
   CheckCircle2,
+  ClipboardList,
   KeyRound,
   MapPin,
+  Megaphone,
   Phone,
   Plus,
   Wrench,
@@ -16,7 +18,7 @@ import { SiteHeader } from '@/components/site-header'
 import { SiteFooter } from '@/components/site-footer'
 import { api } from '@/lib/api'
 import { useMe } from '@/lib/use-me'
-import { cardCls, inputCls, outlineBtnCls, primaryBtnCls } from '@/lib/dorm'
+import { DORM_STATUS_META, cardCls, inputCls, outlineBtnCls, primaryBtnCls } from '@/lib/dorm'
 
 type PublicDorm = {
   id: number
@@ -67,6 +69,12 @@ export default function HomePage() {
     }
   }
 
+  const isDormUser = Boolean(me && me.role !== 'admin')
+  const myDormDetail =
+    isDormUser && me?.dormitory
+      ? (overview?.dorms.find((d) => d.id === me.dormitory?.id) ?? null)
+      : null
+
   return (
     <div className="flex min-h-screen flex-col bg-secondary/40">
       <SiteHeader />
@@ -77,7 +85,12 @@ export default function HomePage() {
             <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/75 px-3 py-1">
               <Wrench className="size-3.5 text-primary" /> ระบบแจ้งซ่อมและประกาศออนไลน์สำหรับหอพัก
             </span>
-            {overview && (
+            {isDormUser && me?.dormitory ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/75 px-3 py-1 text-foreground">
+                <Building2 className="size-3.5 text-primary" /> {me.dormitory.name}
+                {me.role === 'tenant' && me.room_number ? ` · ห้อง ${me.room_number}` : ''}
+              </span>
+            ) : !authLoading && overview ? (
               <>
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-border bg-background/75 px-3 py-1">
                   <Building2 className="size-3.5 text-primary" /> เปิดใช้งานแล้ว {overview.dorm_count} หอพัก
@@ -86,7 +99,7 @@ export default function HomePage() {
                   <CheckCircle2 className="size-3.5 text-emerald-500" /> ซ่อมสำเร็จ {overview.done_count} รายการ
                 </span>
               </>
-            )}
+            ) : null}
           </div>
 
           <h1 className="mt-5 max-w-3xl font-display text-3xl font-bold leading-tight text-foreground sm:text-5xl">
@@ -217,74 +230,141 @@ export default function HomePage() {
         </section>
         )}
 
-        {/* ---------- รายชื่อหอพักที่เปิดใช้งานจริงในฐานข้อมูล ---------- */}
-        <section>
-          <div className="flex flex-wrap items-end justify-between gap-2">
-            <div>
-              <h2 className="font-display text-2xl font-bold text-foreground">
-                หอพักที่เปิดใช้งานบน DormFix
-              </h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                หอพักที่ผ่านการยืนยันและเปิดรับแจ้งซ่อมออนไลน์อยู่ในขณะนี้
-              </p>
-            </div>
-            {overview && (
-              <span className="text-xs text-muted-foreground">ทั้งหมด {overview.dorm_count} แห่ง</span>
-            )}
-          </div>
-
-          {!overview ? (
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              {[1, 2].map((n) => (
-                <div key={n} className={`${cardCls} h-36 animate-pulse`} />
-              ))}
-            </div>
-          ) : overview.dorms.length === 0 ? (
-            <p className="mt-4 rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-              ยังไม่มีหอพักที่เปิดใช้งานในขณะนี้
-            </p>
-          ) : (
-            <div className="mt-4 grid gap-4 md:grid-cols-2">
-              {overview.dorms.map((d) => (
-                  <div key={d.id} className={`${cardCls} flex flex-col justify-between gap-4`}>
+        {/* ---------- ส่วนหอพัก: เจ้าของหอ/ลูกหอเห็นเฉพาะหอตัวเอง, คนทั่วไป/แอดมินเห็นหอทั้งหมด ---------- */}
+        {!authLoading && isDormUser ? (
+          <section>
+            <h2 className="font-display text-2xl font-bold text-foreground">หอพักของคุณ</h2>
+            {me?.dormitory ? (
+              <div className={`${cardCls} mt-4 space-y-4`}>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary">
+                      <Building2 className="size-5" />
+                    </span>
                     <div>
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary">
-                            <Building2 className="size-5" />
-                          </span>
-                          <div>
-                            <h3 className="text-base font-bold text-foreground">{d.name}</h3>
-                            {d.address && (
-                              <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                                <MapPin className="size-3.5 shrink-0" /> {d.address}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <span className="shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
-                          เปิดใช้งานแล้ว
-                        </span>
-                      </div>
-
-                      {d.description && (
-                        <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{d.description}</p>
+                      <h3 className="text-lg font-bold text-foreground">{me.dormitory.name}</h3>
+                      {myDormDetail?.address && (
+                        <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                          <MapPin className="size-3.5 shrink-0" /> {myDormDetail.address}
+                        </p>
                       )}
                     </div>
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1.5">
-                        <Phone className="size-3.5" /> {d.phone || 'ติดต่อผ่านเจ้าของหอ'}
-                      </span>
-                      <span>
-                        ซ่อมเสร็จแล้ว <b className="text-foreground">{d.done_tickets}</b> งาน
-                      </span>
-                    </div>
                   </div>
-              ))}
+                  <span
+                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                      DORM_STATUS_META[me.dormitory.status]?.badge ?? ''
+                    }`}
+                  >
+                    {me.dormitory.status_label}
+                  </span>
+                </div>
+
+                {myDormDetail?.description && (
+                  <p className="text-sm leading-relaxed text-muted-foreground">{myDormDetail.description}</p>
+                )}
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
+                  <div className="flex flex-wrap gap-2">
+                    <Link href="/tickets" className={outlineBtnCls}>
+                      <ClipboardList className="size-4" /> ดูใบแจ้งซ่อม
+                    </Link>
+                    <Link href="/announcements" className={outlineBtnCls}>
+                      <Megaphone className="size-4" /> ประกาศของหอ
+                    </Link>
+                    <Link href="/dorm" className={outlineBtnCls}>
+                      <Building2 className="size-4" /> ข้อมูลหอพัก
+                    </Link>
+                  </div>
+                  {myDormDetail?.phone && (
+                    <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <Phone className="size-3.5" /> {myDormDetail.phone}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className={`${cardCls} mt-4 flex flex-wrap items-center justify-between gap-4`}>
+                <div>
+                  <h3 className="font-bold text-foreground">คุณยังไม่ได้เข้าร่วมหอพัก</h3>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    กรอกรหัสเข้าหอที่ได้รับจากเจ้าของหอ เพื่อเริ่มแจ้งซ่อมและรับข่าวประกาศของหอคุณ
+                  </p>
+                </div>
+                <Link href="/dorm" className={primaryBtnCls}>
+                  <KeyRound className="size-4" /> กรอกรหัสเข้าหอ
+                </Link>
+              </div>
+            )}
+          </section>
+        ) : !authLoading ? (
+          <section>
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <h2 className="font-display text-2xl font-bold text-foreground">
+                  หอพักที่เปิดใช้งานบน DormFix
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  หอพักที่ผ่านการยืนยันและเปิดรับแจ้งซ่อมออนไลน์อยู่ในขณะนี้
+                </p>
+              </div>
+              {overview && (
+                <span className="text-xs text-muted-foreground">ทั้งหมด {overview.dorm_count} แห่ง</span>
+              )}
             </div>
-          )}
-        </section>
+
+            {!overview ? (
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                {[1, 2].map((n) => (
+                  <div key={n} className={`${cardCls} h-36 animate-pulse`} />
+                ))}
+              </div>
+            ) : overview.dorms.length === 0 ? (
+              <p className="mt-4 rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+                ยังไม่มีหอพักที่เปิดใช้งานในขณะนี้
+              </p>
+            ) : (
+              <div className="mt-4 grid gap-4 md:grid-cols-2">
+                {overview.dorms.map((d) => (
+                    <div key={d.id} className={`${cardCls} flex flex-col justify-between gap-4`}>
+                      <div>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex items-center gap-3">
+                            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-primary/12 text-primary">
+                              <Building2 className="size-5" />
+                            </span>
+                            <div>
+                              <h3 className="text-base font-bold text-foreground">{d.name}</h3>
+                              {d.address && (
+                                <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                                  <MapPin className="size-3.5 shrink-0" /> {d.address}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <span className="shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-500">
+                            เปิดใช้งานแล้ว
+                          </span>
+                        </div>
+
+                        {d.description && (
+                          <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{d.description}</p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1.5">
+                          <Phone className="size-3.5" /> {d.phone || 'ติดต่อผ่านเจ้าของหอ'}
+                        </span>
+                        <span>
+                          ซ่อมเสร็จแล้ว <b className="text-foreground">{d.done_tickets}</b> งาน
+                        </span>
+                      </div>
+                    </div>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : null}
       </main>
       <SiteFooter />
     </div>
