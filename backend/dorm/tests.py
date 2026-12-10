@@ -134,4 +134,28 @@ class DormFixFlowTests(TestCase):
         self.assertEqual(tenant.delete(f'/api/tickets/{pending_t.id}/').status_code, 200)
         self.assertFalse(MaintenanceTicket.objects.filter(pk=pending_t.id).exists())
 
+    def test_delete_account_rules(self):
+        User = get_user_model()
+        # แอดมินไม่สามารถลบตัวเองได้ (403)
+        admin = self.login('dormadmin', 'Admin12345')
+        self.assertEqual(admin.post('/api/auth/delete-account/', {'password': 'Admin12345'}, format='json').status_code, 403)
+
+        # รหัสผ่านผิด -> ลบไม่ได้ (400)
+        tenant = self.login('tenant_ploy')
+        self.assertEqual(tenant.post('/api/auth/delete-account/', {'password': 'wrongpass'}, format='json').status_code, 400)
+
+        # ลูกหอลบบัญชีตัวเองด้วยรหัสผ่านที่ถูกต้อง -> ลบสำเร็จและใบแจ้งซ่อมของตัวเองหายไปด้วย
+        self.assertEqual(tenant.post('/api/auth/delete-account/', {'password': 'Dorm12345'}, format='json').status_code, 200)
+        self.assertFalse(User.objects.filter(username='tenant_ploy').exists())
+        self.assertFalse(MaintenanceTicket.objects.filter(reporter__username='tenant_ploy').exists())
+
+        # เจ้าของหอลบบัญชีตัวเอง -> หอพักถูกลบ แต่ลูกหอในหอยังอยู่และหลุดจากหอเดิม (dormitory=None)
+        owner = self.login('owner_greenview')
+        self.assertEqual(owner.post('/api/auth/delete-account/', {'password': 'Dorm12345'}, format='json').status_code, 200)
+        self.assertFalse(Dormitory.objects.filter(name='กรีนวิวเพลส').exists())
+        nat = User.objects.get(username='tenant_nat')
+        self.assertIsNone(nat.profile.dormitory)
+        self.assertEqual(nat.profile.room_number, '')
+
+
 

@@ -11,6 +11,7 @@ urlpatterns = [
     path('auth/logout/', views.logout_view),
     path('auth/me/', views.current_user),
     path('auth/update-profile/', views.update_profile),
+    path('auth/delete-account/', views.delete_account),
 
     # --- หอพัก ---
     path('dorms/', views.dorm_list),                          # แอดมิน: ดูหอทั้งหมด

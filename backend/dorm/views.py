@@ -341,6 +341,32 @@ def update_profile(request):
     return Response({'user': user_payload(user)})
 
 
+@api_view(['POST'])
+@auth_required
+def delete_account(request):
+    """ลบบัญชีของตัวเอง (ต้องยืนยันรหัสผ่าน / แอดมินกลางไม่สามารถลบตัวเองได้)"""
+    user = request.user
+    role = role_of(user)
+    if role == 'admin':
+        return Response({'error': 'บัญชีแอดมินระบบกลางไม่สามารถลบตัวเองได้'}, status=403)
+
+    password = str(request.data.get('password', ''))
+    if not password:
+        return Response({'error': 'กรุณากรอกรหัสผ่านปัจจุบันเพื่อยืนยันการลบบัญชี'}, status=400)
+    if not user.check_password(password):
+        return Response({'error': 'รหัสผ่านไม่ถูกต้อง'}, status=400)
+
+    # ถ้าเป็นเจ้าของหอ ล้างเลขห้องของลูกหอเดิมด้วย (บัญชีลูกหอไม่ถูกลบตาม เพราะ dormitory ใช้ SET_NULL)
+    if role == 'owner':
+        dorm = dorm_of(user)
+        if dorm:
+            dorm.members.update(room_number='')
+
+    logout(request)
+    user.delete()
+    return Response({'message': 'ลบบัญชีเรียบร้อยแล้ว'})
+
+
 # =====================================================================
 # 4) หอพัก (Dormitory)
 # =====================================================================
