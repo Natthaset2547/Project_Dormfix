@@ -37,7 +37,7 @@ CATEGORY_LABELS = dict(CATEGORY_CHOICES)
 STATUS_LABELS = dict(TICKET_STATUS_CHOICES)
 PRIORITY_LABELS = dict(PRIORITY_CHOICES)
 DORM_STATUS_LABELS = dict(DORM_STATUS_CHOICES)
-MAX_IMAGES = 5
+MAX_IMAGES = 10
 
 
 # =====================================================================
@@ -93,6 +93,11 @@ def can_manage_ticket(user, ticket):
     if role == 'admin':
         return True
     return role == 'owner' and ticket.dormitory.owner_id == user.id
+
+
+def can_cancel_ticket(user, ticket):
+    """ลูกหอผู้แจ้งยกเลิกใบแจ้งซ่อมได้เฉพาะตอนสถานะยังเป็น 'รอตรวจสอบ' เท่านั้น"""
+    return ticket.status == 'pending' and ticket.reporter_id == user.id
 
 
 def encode_image(uploaded, max_size=1024, quality=75):
@@ -179,6 +184,7 @@ def ticket_payload(ticket, detail=False, user=None):
             for c in ticket.comments.select_related('user').all()
         ]
         data['can_manage'] = bool(user and can_manage_ticket(user, ticket))
+        data['can_cancel'] = bool(user and can_cancel_ticket(user, ticket))
     return data
 
 
@@ -497,13 +503,22 @@ def ticket_list(request):
     return Response([ticket_payload(t) for t in qs])
 
 
-@api_view(['GET', 'PATCH'])
+@api_view(['GET', 'PATCH', 'DELETE'])
 @auth_required
 def ticket_detail(request, pk):
     user = request.user
     ticket = visible_tickets(user).filter(pk=pk).first()    # ถ้าไม่ใช่หอตัวเอง จะหาไม่เจอ (404)
     if not ticket:
         return Response({'error': 'ไม่พบใบแจ้งซ่อม หรือคุณไม่มีสิทธิ์ดู'}, status=404)
+
+    if request.method == 'DELETE':
+        # ---- ลูกหอผู้แจ้งยกเลิกใบแจ้งซ่อม (เฉพาะตอนยังรอตรวจสอบ) ----
+        if ticket.reporter_id != user.id:
+            return Response({'error': 'เฉพาะลูกหอผู้แจ้งซ่อมเท่านั้นที่ยกเลิกใบงานนี้ได้'}, status=403)
+        if ticket.status != 'pending':
+            return Response({'error': 'ไม่สามารถยกเลิกได้ เนื่องจากเจ้าของหอกำลังดำเนินการหรือซ่อมเสร็จแล้ว'}, status=400)
+        ticket.delete()
+        return Response({'message': 'ยกเลิกใบแจ้งซ่อมเรียบร้อยแล้ว'})
 
     if request.method == 'PATCH':
         # ---- เจ้าของหอ/แอดมิน อัปเดตสถานะ + ข้อมูลช่าง ----

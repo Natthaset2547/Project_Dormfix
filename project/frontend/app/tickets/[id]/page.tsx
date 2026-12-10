@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Building2, Check, Loader2, MapPin, User, Wrench } from 'lucide-react'
+import { ArrowLeft, Building2, Check, Loader2, MapPin, Trash2, User, Wrench } from 'lucide-react'
 import { PageShell } from '@/components/page-shell'
 import { StatusBadge } from '@/components/status-badge'
 import { ImagePicker } from '@/components/image-picker'
@@ -49,6 +49,7 @@ type Ticket = {
   images: Img[]
   comments: Comment[]
   can_manage: boolean
+  can_cancel: boolean
 }
 
 export default function TicketDetailPage() {
@@ -61,6 +62,7 @@ export default function TicketDetailPage() {
   const [message, setMessage] = useState('')
   const [files, setFiles] = useState<File[]>([])
   const [sending, setSending] = useState(false)
+  const [cancelling, setCancelling] = useState(false)
   const [zoom, setZoom] = useState<string | null>(null)
 
   useEffect(() => {
@@ -84,6 +86,19 @@ export default function TicketDetailPage() {
   async function update(patch: Record<string, string>) {
     const t = await api<Ticket>(`/tickets/${id}/`, { method: 'PATCH', json: patch })
     setTicket(t)
+  }
+
+  async function cancelTicket() {
+    if (!confirm('ต้องการยกเลิกใบแจ้งซ่อมนี้ใช่ไหม? ข้อมูลและรูปภาพของใบงานนี้จะถูกลบออก')) return
+    setCancelling(true)
+    setError('')
+    try {
+      await api(`/tickets/${id}/`, { method: 'DELETE' })
+      router.push('/tickets')
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'ยกเลิกใบแจ้งซ่อมไม่สำเร็จ')
+      setCancelling(false)
+    }
   }
 
   async function sendComment(e: React.FormEvent) {
@@ -247,6 +262,24 @@ export default function TicketDetailPage() {
               <p className="mt-1 text-foreground">{ticket.technician_info || 'ยังไม่มีข้อมูลช่าง'}</p>
             </div>
           </div>
+
+          {/* ปุ่มยกเลิกใบแจ้งซ่อมสำหรับลูกหอ (แสดงเฉพาะตอนสถานะยังเป็น "รอตรวจสอบ") */}
+          {ticket.can_cancel && (
+            <div className={`${cardCls} space-y-2.5 border-red-500/30`}>
+              <button
+                type="button"
+                onClick={cancelTicket}
+                disabled={cancelling}
+                className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-red-500/40 bg-red-500/10 px-4 text-sm font-semibold text-red-500 transition hover:bg-red-500/20 disabled:opacity-50"
+              >
+                <Trash2 className="size-4" />
+                {cancelling ? 'กำลังยกเลิก...' : 'ยกเลิกใบแจ้งซ่อมนี้'}
+              </button>
+              <p className="text-center text-xs text-muted-foreground">
+                ยกเลิกได้เฉพาะตอนสถานะยังเป็น "รอตรวจสอบ" เท่านั้น
+              </p>
+            </div>
+          )}
 
           {/* ส่วนควบคุมของเจ้าของหอ / แอดมิน */}
           {ticket.can_manage && (

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ImagePlus, X } from 'lucide-react'
 import { textareaCls, outlineBtnCls } from '@/lib/dorm'
 
@@ -8,7 +8,7 @@ import { textareaCls, outlineBtnCls } from '@/lib/dorm'
 export function ImagePicker({
   files,
   onChange,
-  max = 5,
+  max = 10,
   label = 'แนบรูปภาพ',
 }: {
   files: File[]
@@ -19,17 +19,22 @@ export function ImagePicker({
   const inputRef = useRef<HTMLInputElement>(null)
   const [previews, setPreviews] = useState<string[]>([])
 
+  useEffect(() => {
+    const urls = files.map((f) => URL.createObjectURL(f))
+    setPreviews(urls)
+    return () => {
+      urls.forEach((u) => URL.revokeObjectURL(u))
+    }
+  }, [files])
+
   function pick(list: FileList | null) {
     if (!list) return
     const next = [...files, ...Array.from(list)].slice(0, max)
     onChange(next)
-    setPreviews(next.map((f) => URL.createObjectURL(f)))
   }
 
   function remove(index: number) {
-    const next = files.filter((_, i) => i !== index)
-    onChange(next)
-    setPreviews(next.map((f) => URL.createObjectURL(f)))
+    onChange(files.filter((_, i) => i !== index))
   }
 
   return (

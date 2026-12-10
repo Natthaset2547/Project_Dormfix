@@ -116,3 +116,22 @@ class DormFixFlowTests(TestCase):
         blocked = client.get(f'/api/public/check-code/?code={pending_dorm.join_code}')
         self.assertEqual(blocked.status_code, 404)
 
+    def test_tenant_can_cancel_only_pending_own_ticket(self):
+        pending_t = MaintenanceTicket.objects.filter(reporter__username='tenant_somchai', status='pending').first()
+        in_prog_t = MaintenanceTicket.objects.filter(reporter__username='tenant_somchai', status='in_progress').first()
+
+        # เจ้าของหอไม่สามารถลบใบแจ้งซ่อมของลูกหอได้ (403)
+        owner = self.login('owner_sukjai')
+        self.assertEqual(owner.delete(f'/api/tickets/{pending_t.id}/').status_code, 403)
+
+        # ลูกหอไม่สามารถยกเลิกใบที่กำลังซ่อมแล้ว (400)
+        tenant = self.login('tenant_somchai')
+        self.assertEqual(tenant.delete(f'/api/tickets/{in_prog_t.id}/').status_code, 400)
+        self.assertFalse(tenant.get(f'/api/tickets/{in_prog_t.id}/').json()['can_cancel'])
+
+        # ลูกหอยกเลิกใบของตัวเองที่ยังรอตรวจสอบได้ (200)
+        self.assertTrue(tenant.get(f'/api/tickets/{pending_t.id}/').json()['can_cancel'])
+        self.assertEqual(tenant.delete(f'/api/tickets/{pending_t.id}/').status_code, 200)
+        self.assertFalse(MaintenanceTicket.objects.filter(pk=pending_t.id).exists())
+
+

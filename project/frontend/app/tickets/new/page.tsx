@@ -93,7 +93,7 @@ export default function NewTicketPage() {
           </div>
 
           <div>
-            <p className="mb-2 text-sm font-semibold text-foreground">รูปจุดที่พัง (ไม่เกิน 5 รูป)</p>
+            <p className="mb-2 text-sm font-semibold text-foreground">รูปจุดที่พัง (ไม่เกิน 10 รูป)</p>
             <ImagePicker files={files} onChange={setFiles} />
           </div>
 
