@@ -113,6 +113,16 @@ export default function DashboardPage() {
     setUsersList((prev) => prev.map((item) => (item.id === u.id ? updated : item)))
   }
 
+  async function handleDeleteUser(u: ManagedUserRow) {
+    const msg =
+      u.role === 'owner'
+        ? `ยืนยันลบบัญชีเจ้าของหอ "${u.username}" ถาวร?\nหอพัก ประกาศ และใบแจ้งซ่อมของหอนี้จะถูกลบไปด้วย (บัญชีลูกหอจะไม่ถูกลบ)`
+        : `ยืนยันลบบัญชีลูกหอ "${u.username}" ถาวร? ข้อมูลและใบแจ้งซ่อมของบัญชีนี้จะถูกลบออกทั้งหมด`
+    if (!confirm(msg)) return
+    await api(`/users/${u.id}/`, { method: 'DELETE' })
+    load()
+  }
+
   async function handleAddAdmin(e: React.FormEvent) {
     e.preventDefault()
     setAdminError('')
@@ -445,17 +455,27 @@ export default function DashboardPage() {
                             </span>
                           </td>
                           <td className="py-3">
-                            <button
-                              type="button"
-                              onClick={() => toggleUserActive(u)}
-                              className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
-                                u.is_active
-                                  ? 'bg-red-500/15 text-red-500 hover:bg-red-500/25'
-                                  : 'bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25'
-                              }`}
-                            >
-                              {u.is_active ? 'ระงับบัญชี' : 'ปลดระงับ'}
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => toggleUserActive(u)}
+                                className={`rounded-lg px-3 py-1 text-xs font-bold transition ${
+                                  u.is_active
+                                    ? 'bg-amber-500/15 text-amber-500 hover:bg-amber-500/25'
+                                    : 'bg-emerald-500/15 text-emerald-500 hover:bg-emerald-500/25'
+                                }`}
+                              >
+                                {u.is_active ? 'ระงับบัญชี' : 'ปลดระงับ'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteUser(u)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-red-500/15 px-2.5 py-1 text-xs font-bold text-red-500 transition hover:bg-red-500/25"
+                                title="ลบบัญชีถาวร"
+                              >
+                                <Trash2 className="size-3.5" /> ลบ
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}

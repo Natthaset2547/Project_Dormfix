@@ -208,6 +208,20 @@ class DormFixFlowTests(TestCase):
         self.assertTrue(patch2.json()['is_active'])
         self.login('tenant_somchai')
 
+        # แอดมินลบบัญชีลูกหอและเจ้าของหอถาวรได้ (คนไม่ใช่แอดมินลบไม่ได้ 403)
+        User = get_user_model()
+        self.assertEqual(self.login('owner_sukjai').delete(f"/api/users/{somchai['id']}/").status_code, 403)
+        self.assertEqual(admin.delete(f"/api/users/{somchai['id']}/").status_code, 200)
+        self.assertFalse(User.objects.filter(username='tenant_somchai').exists())
+
+        gv_owner = User.objects.get(username='owner_greenview')
+        self.assertEqual(admin.delete(f'/api/users/{gv_owner.id}/').status_code, 200)
+        self.assertFalse(Dormitory.objects.filter(name='กรีนวิวเพลส').exists())
+        nat = User.objects.get(username='tenant_nat')
+        self.assertIsNone(nat.profile.dormitory)
+        self.assertEqual(nat.profile.room_number, '')
+
+
 
 
 

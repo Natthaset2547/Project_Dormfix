@@ -17,6 +17,7 @@ urlpatterns = [
     path('admins/', views.admin_list),
     path('admins/<int:user_id>/', views.admin_remove),
     path('users/', views.user_list),
+    path('users/<int:user_id>/', views.user_delete),
     path('users/<int:user_id>/active/', views.user_set_active),
 
     # --- หอพัก ---

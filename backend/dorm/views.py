@@ -503,6 +503,26 @@ def user_set_active(request, user_id):
     return Response(managed_user_row(target))
 
 
+@api_view(['DELETE'])
+@auth_required
+def user_delete(request, user_id):
+    """แอดมินกลางลบบัญชีเจ้าของหอหรือลูกหอออกจากระบบถาวร (Django จัดการ CASCADE/SET_NULL ให้อัตโนมัติ)"""
+    if role_of(request.user) != 'admin':
+        return Response({'error': 'เฉพาะแอดมินเท่านั้น'}, status=403)
+    User = get_user_model()
+    target = User.objects.filter(id=user_id).first()
+    if not target:
+        return Response({'error': 'ไม่พบผู้ใช้งานนี้'}, status=404)
+    if role_of(target) == 'admin':
+        return Response({'error': 'หากต้องการลบแอดมิน กรุณาใช้ส่วนจัดการบัญชีแอดมิน'}, status=400)
+    if role_of(target) == 'owner':
+        dorm = dorm_of(target)
+        if dorm:
+            dorm.members.update(room_number='')
+    target.delete()
+    return Response({'message': 'ลบบัญชีผู้ใช้งานเรียบร้อยแล้ว'})
+
+
 # =====================================================================
 # 4) หอพัก (Dormitory)
 # =====================================================================
