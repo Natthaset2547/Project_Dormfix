@@ -15,12 +15,6 @@ from pathlib import Path
 from dotenv import load_dotenv
 import dj_database_url
 
-# โค้ดลับสำหรับบังคับให้ Django รุ่นใหม่ ทำงานกับฐานข้อมูล XAMPP รุ่นเก่าได้
-import django.db.backends.base.base
-import django.db.backends.mysql.features
-django.db.backends.base.base.BaseDatabaseWrapper.check_database_version_supported = lambda self: True
-django.db.backends.mysql.features.DatabaseFeatures.can_return_columns_from_insert = False
-
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env', override=True)
@@ -160,18 +154,11 @@ CSRF_COOKIE_SAMESITE = 'None' if IS_PRODUCTION else 'Lax'
 CSRF_COOKIE_SECURE = IS_PRODUCTION
 
 CSRF_TRUSTED_ORIGINS = [
-    'https://project-hiu-hiu.vercel.app',
+    'https://project-dormfix.vercel.app',
     'https://*.vercel.app',
     'http://127.0.0.1:3000',
     'http://localhost:3000',
 ]
-
-# ตั้งค่า Search API
-GOOGLE_API_KEY = os.getenv('GOOGLE_API_KEY', '')
-SEARCH_ENGINE_ID = os.getenv('SEARCH_ENGINE_ID', '')
-RISK_SEARCH_PROVIDER = os.getenv('RISK_SEARCH_PROVIDER', 'serper').strip().lower()
-BRAVE_SEARCH_API_KEY = os.getenv('BRAVE_SEARCH_API_KEY', '')
-SERPER_API_KEY = os.getenv('SERPER_API_KEY', '')
 
 # ตั้งค่าสำหรับจัดการไฟล์รูปภาพที่อัปโหลด
 MEDIA_URL = '/media/'
