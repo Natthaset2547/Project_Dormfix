@@ -103,7 +103,7 @@ export default function HomePage() {
           </div>
 
           <h1 className="mt-5 max-w-3xl font-display text-3xl font-bold leading-tight text-foreground sm:text-5xl">
-            แจ้งซ่อมหอพัก <span className="text-primary">ง่าย โปร่งใส</span> ติดตามได้ทุกขั้นตอน
+            แจ้งซ่อมหอพัก <span className="text-primary">สะดวกรวดเร็ว</span> ติดตามได้ทุกขั้นตอน
           </h1>
           <p className="mt-4 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
             ส่งเรื่องซ่อมพร้อมรูปถ่ายจากมือถือ ติดตามสถานะการซ่อมและเวลานัดช่างได้ตลอด 24 ชั่วโมง

@@ -12,7 +12,7 @@ export function SiteFooter() {
           <span className="font-display text-lg font-bold text-foreground">DormFix</span>
         </div>
         <p className="text-center text-xs text-muted-foreground">
-          ระบบแจ้งซ่อมและประกาศข่าวสารออนไลน์สำหรับหอพัก · ง่าย โปร่งใส ติดตามได้ทุกขั้นตอน
+          ระบบแจ้งซ่อมและประกาศข่าวสารออนไลน์สำหรับหอพัก · สะดวกรวดเร็ว ติดตามได้ทุกขั้นตอน
         </p>
         <nav className="flex items-center gap-4 text-xs text-muted-foreground">
           <Link href="/login" className="transition hover:text-foreground">
