@@ -9,7 +9,7 @@ const localBackendHost =
 export const BACKEND_URL =
   process.env.NEXT_PUBLIC_BACKEND_URL ||
   (process.env.NODE_ENV === 'production'
-    ? 'https://hiuhiu-backend.onrender.com'
+    ? 'https://dormfix-backend-egcu.onrender.com'
     : `http://${localBackendHost}:8000`)
 
 export type Role = 'admin' | 'owner' | 'tenant'
